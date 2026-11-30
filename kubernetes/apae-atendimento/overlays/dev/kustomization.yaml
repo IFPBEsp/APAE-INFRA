@@ -8,6 +8,9 @@ resources:
   - networkpolicy-atendimento.yaml
   - networkpolicy-atendimento-app.yaml
 
+components:
+  - ../../components/multipart-limit
+
 replicas:
   - name: atendimento
     count: 0
