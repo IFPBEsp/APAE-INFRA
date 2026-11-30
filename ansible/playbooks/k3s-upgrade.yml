@@ -33,6 +33,8 @@
     - name: Verificar existência do binário k3s
       ansible.builtin.stat:
         path: /usr/local/bin/k3s
+        checksum_algorithm: sha256
+        get_checksum: true
       register: k3s_upgrade_binary
 
     - name: Verificar existência do serviço k3s
