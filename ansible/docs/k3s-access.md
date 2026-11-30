@@ -677,7 +677,7 @@ kube-proxy.
 
 ---
 
-## 9. Verificação do cluster via Ansible
+## 9. Upgrade controlado do k3s\n\nO procedimento de atualização do binário está documentado em [k3s-upgrade.md](./k3s-upgrade.md) e é executado pelo playbook `playbooks/k3s-upgrade.yml`. Ele é independente do provisionamento normal `playbooks/k3s.yml`, exige confirmação operacional e atestação manual de backup validado. Não executar em produção enquanto o backup/restauração da issue #108 não estiver implementado e homologado.\n\n## 10. Verificação do cluster via Ansible
 
 O repositório possui um playbook específico para validar a saúde do Kubernetes:
 
@@ -707,7 +707,7 @@ O playbook não precisa alterar o cluster para realizar essas verificações.
 
 ---
 
-## 10. Smoke test de workloads
+## 11. Smoke test de workloads
 
 Para verificar se o Kubernetes consegue executar um workload, utilizar:
 
@@ -740,7 +740,7 @@ Após a execução, não é necessário manter o namespace `smoke-test`.
 
 ---
 
-## 11. Segurança e controle de credenciais
+## 12. Segurança e controle de credenciais
 
 ### 11.1. Chaves SSH
 
@@ -788,7 +788,7 @@ de auditoria de ações da API Kubernetes.
 
 ---
 
-## 12. Diagnóstico de problemas
+## 13. Diagnóstico de problemas
 
 ### 12.1. Falha de conexão SSH
 
@@ -869,7 +869,7 @@ acesso.
 
 ---
 
-## 13. Restrições e próximos passos
+## 14. Restrições e próximos passos
 
 A configuração documentada corresponde ao acesso administrativo inicial do
 cluster single-node.
@@ -889,7 +889,7 @@ operacional e o escopo das próximas issues.
 
 ---
 
-## 14. Referências
+## 15. Referências
 
 - [Issue #90 — Provisionar cluster Kubernetes com k3s na VPS](https://github.com/IFPBEsp/APAE-INFRA/issues/90)
 - [Documentação oficial do k3s](https://docs.k3s.io/)
