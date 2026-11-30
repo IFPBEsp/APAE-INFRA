@@ -88,10 +88,14 @@
           - k3s_upgrade_target_parts[1] >= k3s_upgrade_current_parts[1]
           - k3s_upgrade_target_parts[1] <= k3s_upgrade_current_parts[1] + 1
           - >-
-            k3s_upgrade_target_parts[2] > k3s_upgrade_current_parts[2]
+            k3s_upgrade_target_parts[1] > k3s_upgrade_current_parts[1]
             or
-            (k3s_upgrade_target_parts[2] == k3s_upgrade_current_parts[2]
-             and k3s_upgrade_target_parts[3] >= k3s_upgrade_current_parts[3])
+            (k3s_upgrade_target_parts[1] == k3s_upgrade_current_parts[1]
+             and
+             (k3s_upgrade_target_parts[2] > k3s_upgrade_current_parts[2]
+              or
+              (k3s_upgrade_target_parts[2] == k3s_upgrade_current_parts[2]
+               and k3s_upgrade_target_parts[3] >= k3s_upgrade_current_parts[3])))
           - k3s_version != k3s_upgrade_current_version
         fail_msg: >-
           Destino inválido: não são permitidos downgrade, mudança de major,
