@@ -54,6 +54,7 @@ ansible-playbook playbooks/k3s-upgrade.yml \
 ```
 
 As duas variáveis são confirmações manuais:
+
 - `k3s_upgrade_confirmed=true`: o operador confirma a autorização e a janela.
 - `k3s_upgrade_backup_validated=true`: o operador atesta que verificou um
   backup recuperável, incluindo os dados relevantes das aplicações.
@@ -63,6 +64,7 @@ nenhum sistema de backup**. Não a definir como verdadeira sem evidência da
 validação.
 
 O playbook:
+
 1. Exige as confirmações e valida a versão e o SHA-256 de destino.
 2. Confirma que o k3s já está instalado e que o serviço está ativo.
 3. Identifica a versão instalada e bloqueia downgrade, mudança de major,
@@ -83,6 +85,7 @@ intervenções no cluster.
 ## Falha parcial e recuperação
 
 Se alguma etapa falhar após a substituição do binário:
+
 - O binário anterior permanece preservado em
   `/usr/local/bin/k3s.pre-upgrade-<timestamp>`.
 - O binário temporário é removido ao final do bloco.
@@ -107,6 +110,7 @@ SSH sem preservar um caminho de acesso administrativo.
 ## Verificações e evidências
 
 Após a manutenção, registrar:
+
 - Data e horário de início e fim, operador e aprovação.
 - Versões anterior e destino e SHA-256 do binário.
 - Identificação/localização protegida do backup validado e evidência do teste
