@@ -17,6 +17,7 @@ jobs:
     uses: ./.github/workflows/k8s-lint-reusable.yml
     with:
       manifests-path: "kubernetes"
+      nginx-gateway-policy-schemas: true
       kustomize-paths: |
         kubernetes/apae-atendimento/base
         kubernetes/apae-geral/base
@@ -27,6 +28,9 @@ jobs:
         kubernetes/gestao-escolar/overlays/dev
         kubernetes/site-comemorativo/overlays/dev
         kubernetes/infra
+        kubernetes/infra/nginx-http-policies
+        kubernetes/infra/nginx-http-policies/atendimento
+        kubernetes/infra/nginx-http-policies/rate-limit
 
   argocd:
     name: Lint Argo CD manifests

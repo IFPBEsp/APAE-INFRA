@@ -12,6 +12,15 @@ replicas:
   - name: atendimento-app
     count: 0
 
+patches:
+  - patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: atendimento-config
+      data:
+        SPRING_SERVLET_MULTIPART_MAXREQUESTSIZE: "52MB"
+
 images:
   - name: ghcr.io/ifpbesp/apae-atendimento-backend
     newTag: dev
