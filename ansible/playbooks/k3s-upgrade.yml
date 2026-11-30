@@ -1,0 +1,244 @@
+---
+- name: Executar upgrade controlado do k3s
+  hosts: production
+  become: true
+  gather_facts: false
+  serial: 1
+
+  vars:
+    k3s_upgrade_staged_path: "/usr/local/bin/k3s.upgrade-{{ lookup('pipe', 'date -u +%Y%m%dT%H%M%SZ') }}"
+
+  tasks:
+    - name: Exigir confirmação explícita do operador
+      ansible.builtin.assert:
+        that:
+          - k3s_upgrade_confirmed | default(false) | bool
+          - k3s_upgrade_backup_validated | default(false) | bool
+        fail_msg: >-
+          Upgrade bloqueado. Informe k3s_upgrade_confirmed=true somente após
+          autorizar a janela e k3s_upgrade_backup_validated=true somente após
+          validar manualmente um backup recuperável, incluindo dados das
+          aplicações afetadas.
+        success_msg: "Confirmações operacionais fornecidas."
+
+    - name: Validar variáveis da versão de destino
+      ansible.builtin.assert:
+        that:
+          - k3s_version is defined
+          - k3s_sha256 is defined
+          - k3s_version is match('^v[0-9]+\.[0-9]+\.[0-9]+\+k3s[0-9]+$')
+          - k3s_sha256 is match('^[a-fA-F0-9]{64}$')
+        fail_msg: "Versão ou SHA-256 de destino ausente ou inválido."
+
+    - name: Verificar existência do binário k3s
+      ansible.builtin.stat:
+        path: /usr/local/bin/k3s
+        checksum_algorithm: sha256
+        get_checksum: true
+      register: k3s_upgrade_binary
+
+    - name: Verificar existência do serviço k3s
+      ansible.builtin.stat:
+        path: /etc/systemd/system/k3s.service
+      register: k3s_upgrade_service_file
+
+    - name: Exigir instalação existente
+      ansible.builtin.assert:
+        that:
+          - k3s_upgrade_binary.stat.exists
+          - k3s_upgrade_service_file.stat.exists
+        fail_msg: >-
+          Este playbook atualiza uma instalação existente. Não é um fluxo
+          de instalação inicial.
+
+    - name: Consultar versão atualmente instalada
+      ansible.builtin.command:
+        cmd: /usr/local/bin/k3s --version
+      register: k3s_upgrade_current_version_output
+      changed_when: false
+
+    - name: Extrair versão atualmente instalada
+      ansible.builtin.set_fact:
+        k3s_upgrade_current_version: >-
+          {{ k3s_upgrade_current_version_output.stdout
+             | regex_search('v[0-9]+\.[0-9]+\.[0-9]+\+k3s[0-9]+') }}
+
+    - name: Validar formato da versão instalada
+      ansible.builtin.assert:
+        that:
+          - k3s_upgrade_current_version is string
+          - k3s_upgrade_current_version is match('^v[0-9]+\.[0-9]+\.[0-9]+\+k3s[0-9]+$')
+        fail_msg: "Não foi possível identificar a versão instalada do k3s."
+
+    - name: Separar componentes das versões
+      ansible.builtin.set_fact:
+        k3s_upgrade_current_parts: >-
+          {{ k3s_upgrade_current_version
+             | regex_findall('^v([0-9]+)\.([0-9]+)\.([0-9]+)\+k3s([0-9]+)$')
+             | first | map('int') | list }}
+        k3s_upgrade_target_parts: >-
+          {{ k3s_version
+             | regex_findall('^v([0-9]+)\.([0-9]+)\.([0-9]+)\+k3s([0-9]+)$')
+             | first | map('int') | list }}
+
+    - name: Validar direção e distância do upgrade
+      ansible.builtin.assert:
+        that:
+          - k3s_upgrade_target_parts[0] == k3s_upgrade_current_parts[0]
+          - k3s_upgrade_target_parts[1] >= k3s_upgrade_current_parts[1]
+          - k3s_upgrade_target_parts[1] <= k3s_upgrade_current_parts[1] + 1
+          - >-
+            k3s_upgrade_target_parts[1] > k3s_upgrade_current_parts[1]
+            or
+            (k3s_upgrade_target_parts[1] == k3s_upgrade_current_parts[1]
+             and
+             (k3s_upgrade_target_parts[2] > k3s_upgrade_current_parts[2]
+              or
+              (k3s_upgrade_target_parts[2] == k3s_upgrade_current_parts[2]
+               and k3s_upgrade_target_parts[3] >= k3s_upgrade_current_parts[3])))
+          - k3s_version != k3s_upgrade_current_version
+        fail_msg: >-
+          Destino inválido: não são permitidos downgrade, mudança de major,
+          salto superior a uma minor version ou repetição da versão atual.
+          Faça upgrades sequenciais, uma minor version por vez.
+        success_msg: >-
+          Upgrade permitido de {{ k3s_upgrade_current_version }} para
+          {{ k3s_version }} segundo as regras locais de versionamento.
+
+    - name: Verificar serviço k3s ativo antes da manutenção
+      ansible.builtin.systemd_service:
+        name: k3s
+      register: k3s_upgrade_service_status
+      failed_when: >-
+        (k3s_upgrade_service_status.status.ActiveState | default('unknown'))
+        != 'active'
+
+    - name: Verificar nó Ready antes da manutenção
+      ansible.builtin.command:
+        cmd: >-
+          /usr/local/bin/k3s kubectl wait
+          --for=condition=Ready nodes --all --timeout=120s
+      changed_when: false
+
+    - name: Verificar deployments essenciais antes da manutenção
+      ansible.builtin.command:
+        cmd: >-
+          /usr/local/bin/k3s kubectl rollout status
+          deployment/{{ item }} -n kube-system --timeout=120s
+      loop:
+        - coredns
+        - local-path-provisioner
+        - metrics-server
+      changed_when: false
+
+    - name: Verificar criptografia de Secrets antes da manutenção
+      ansible.builtin.command:
+        cmd: /usr/local/bin/k3s secrets-encrypt status
+      register: k3s_upgrade_encryption
+      changed_when: false
+
+    - name: Exigir criptografia de Secrets habilitada
+      ansible.builtin.assert:
+        that:
+          - "'Encryption Status: Enabled' in k3s_upgrade_encryption.stdout"
+        fail_msg: "Criptografia de Secrets não está habilitada; upgrade bloqueado."
+
+    - name: Gerar identificador da cópia de segurança do binário
+      ansible.builtin.command:
+        cmd: date -u +%Y%m%dT%H%M%SZ
+      register: k3s_upgrade_timestamp
+      changed_when: false
+
+    - name: Preparar binário e preservar versão anterior
+      block:
+        - name: Baixar binário de destino com validação SHA-256
+          ansible.builtin.get_url:
+            url: >-
+              https://github.com/k3s-io/k3s/releases/download/{{ k3s_version | replace('+', '%2B') }}/k3s
+            dest: "{{ k3s_upgrade_staged_path }}"
+            checksum: "sha256:{{ k3s_sha256 }}"
+            owner: root
+            group: root
+            mode: "0755"
+
+        - name: Consultar versão do binário baixado
+          ansible.builtin.command:
+            cmd: "{{ k3s_upgrade_staged_path }} --version"
+          register: k3s_upgrade_staged_version
+          changed_when: false
+
+        - name: Confirmar versão do binário baixado
+          ansible.builtin.assert:
+            that:
+              - k3s_version in k3s_upgrade_staged_version.stdout
+            fail_msg: "O binário baixado não corresponde à versão de destino."
+
+        - name: Preservar binário atualmente instalado
+          ansible.builtin.copy:
+            src: /usr/local/bin/k3s
+            dest: "/usr/local/bin/k3s.pre-upgrade-{{ k3s_upgrade_timestamp.stdout }}"
+            remote_src: true
+            owner: root
+            group: root
+            mode: "0755"
+
+        - name: Calcular SHA-256 do binário preservado
+          ansible.builtin.stat:
+            path: "/usr/local/bin/k3s.pre-upgrade-{{ k3s_upgrade_timestamp.stdout }}"
+            checksum_algorithm: sha256
+            get_checksum: true
+          register: k3s_upgrade_previous_binary
+
+        - name: Confirmar integridade do binário preservado
+          ansible.builtin.assert:
+            that:
+              - k3s_upgrade_previous_binary.stat.checksum == k3s_upgrade_binary.stat.checksum
+            fail_msg: "A cópia do binário anterior não passou na validação SHA-256."
+
+        - name: Substituir binário k3s pela versão validada
+          ansible.builtin.copy:
+            src: "{{ k3s_upgrade_staged_path }}"
+            dest: /usr/local/bin/k3s
+            remote_src: true
+            owner: root
+            group: root
+            mode: "0755"
+
+        - name: Reiniciar serviço k3s
+          ansible.builtin.systemd_service:
+            name: k3s
+            state: restarted
+            daemon_reload: true
+
+        - name: Aguardar API Kubernetes local
+          ansible.builtin.wait_for:
+            host: 127.0.0.1
+            port: 6443
+            state: started
+            timeout: 180
+            delay: 2
+
+        - name: Confirmar versão instalada após upgrade
+          ansible.builtin.command:
+            cmd: /usr/local/bin/k3s --version
+          register: k3s_upgrade_final_version
+          changed_when: false
+
+        - name: Validar versão final
+          ansible.builtin.assert:
+            that:
+              - k3s_version in k3s_upgrade_final_version.stdout
+            fail_msg: "A versão instalada após o reinício não corresponde ao destino."
+            success_msg: "k3s atualizado para {{ k3s_version }}."
+
+      always:
+        - name: Remover binário temporário baixado
+          ansible.builtin.file:
+            path: "{{ k3s_upgrade_staged_path }}"
+            state: absent
+
+- name: Validar saúde do cluster após upgrade
+  ansible.builtin.import_playbook: k3s-verify.yml
+
+- name: Executar smoke test após upgrade
+  ansible.builtin.import_playbook: k3s-smoke-test.yml
