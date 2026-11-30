@@ -5,6 +5,16 @@ namespace: apae-dev
 
 resources:
   - ../../base
+  - httproute.yaml
+
+patches:
+  - patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: gestao-escolar-backend-config
+      data:
+        SERVER_FORWARD_HEADERS_STRATEGY: "native"
 
 replicas:
   - name: gestao-escolar-backend

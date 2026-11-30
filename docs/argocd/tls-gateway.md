@@ -1,9 +1,9 @@
 # Hostname temporário e TLS no Gateway
 
 A [#112](https://github.com/IFPBEsp/APAE-INFRA/issues/112) prepara um hostname
-compartilhado para os produtos, com roteamento por paths na
-[#113](https://github.com/IFPBEsp/APAE-INFRA/issues/113). O NGINX Gateway Fabric
-termina TLS e o cert-manager emite e renova o certificado via HTTP-01.
+compartilhado para os produtos, com [roteamento por paths na #113](rotas-produtos.md).
+O NGINX Gateway Fabric termina TLS e o cert-manager emite e renova o
+certificado via HTTP-01.
 
 ## Hostname temporário
 
@@ -41,7 +41,8 @@ termina TLS e o cert-manager emite e renova o certificado via HTTP-01.
 3. Substituir o exemplo em
    [staging/certificate.yaml](../../kubernetes/infra/nginx-gateway-tls/staging/certificate.yaml).
    O Kustomize replica o nome para o certificado de produção, o listener HTTPS
-   e o redirecionamento. Usar o mesmo hostname nas rotas de produto da #113.
+   e o redirecionamento. Atualizar o hostname nas rotas dos produtos na
+   mesma revisão.
    Se houver uma caixa institucional de operações para ACME, configurar
    `spec.acme.email` nos dois Issuers.
 4. Sincronizar a raiz para registrar a Application `cert-manager`. Confirmar

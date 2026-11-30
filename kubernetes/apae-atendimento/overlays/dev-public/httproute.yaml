@@ -1,0 +1,19 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: apae-atendimento
+spec:
+  parentRefs:
+    - name: apae-gateway
+      namespace: nginx-gateway
+      sectionName: https
+  hostnames:
+    - apae-143-95-170-25.sslip.io
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /atendimento
+      backendRefs:
+        - name: atendimento-app
+          port: 3000
