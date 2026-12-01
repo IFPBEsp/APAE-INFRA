@@ -31,7 +31,6 @@ on:
           - prepare
           - hardening
           - k3s-preflight
-          - k3s
           - k3s-verify
           - argocd
           - configure-runtime-tls
@@ -56,7 +55,12 @@ jobs:
   plan:
     name: Resolver plano autorizado
     # Bloqueia qualquer execução fora da main, inclusive workflow_dispatch.
-    if: github.ref == 'refs/heads/main'
+    # O apply por push só roda depois da habilitação (guia, seção 10): até lá,
+    # a variável de repositório ANSIBLE_APPLY_ON_PUSH fica ausente e o push,
+    # inclusive o da promoção deste YAML, não executa nada.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'push' || vars.ANSIBLE_APPLY_ON_PUSH == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -83,6 +87,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           GIT_REF: ${{ github.ref }}
+          APPLY_ON_PUSH: ${{ vars.ANSIBLE_APPLY_ON_PUSH }}
           INPUT_PLAYBOOK: ${{ inputs.playbook }}
           INPUT_TAGS: ${{ inputs.tags }}
           INPUT_INVENTORY: ${{ inputs.inventory }}
@@ -120,7 +125,9 @@ jobs:
   apply:
     name: Aplicar na produção
     needs: plan
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'push' || vars.ANSIBLE_APPLY_ON_PUSH == 'true')
     # Runner hospedado e efêmero: o runner privilegiado nunca roda na VPS.
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -166,6 +173,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           GIT_REF: ${{ github.ref }}
+          APPLY_ON_PUSH: ${{ vars.ANSIBLE_APPLY_ON_PUSH }}
           INPUT_PLAYBOOK: ${{ inputs.playbook }}
           INPUT_TAGS: ${{ inputs.tags }}
           INPUT_INVENTORY: ${{ inputs.inventory }}
@@ -308,6 +316,12 @@ jobs:
           HEALTH_CHECKS: ${{ steps.plan.outputs.health_checks }}
         run: |
           set -euo pipefail
+          # Diretório de ControlPath novo: o ControlPersist do apply não é
+          # reaproveitado, e a verificação abre uma conexão SSH nova. Assim
+          # comprova que a conta de automação ainda entra depois de um reload
+          # do sshd (o reload não derruba conexões já abertas).
+          export ANSIBLE_SSH_CONTROL_PATH_DIR="$WORK_DIR/cp-health"
+          mkdir -p "$ANSIBLE_SSH_CONTROL_PATH_DIR"
           read -ra checks <<<"$HEALTH_CHECKS"
           for pb in "${checks[@]}"; do
             echo "::group::verificação playbooks/$pb"
