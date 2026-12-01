@@ -13,8 +13,24 @@ patches:
       kind: ConfigMap
       metadata:
         name: gestao-escolar-backend-config
+        annotations:
+          argocd.argoproj.io/sync-wave: "-1"
       data:
         SERVER_FORWARD_HEADERS_STRATEGY: "native"
+
+replacements:
+  - source:
+      kind: ConfigMap
+      name: gestao-escolar-backend-config
+      fieldPath: data.SERVER_FORWARD_HEADERS_STRATEGY
+    targets:
+      - select:
+          kind: Deployment
+          name: gestao-escolar-backend
+        fieldPaths:
+          - spec.template.metadata.annotations.[gitops.apae.org.br/forward-headers-strategy]
+        options:
+          create: true
 
 replicas:
   - name: gestao-escolar-backend

@@ -62,19 +62,25 @@ redirect para HTTPS e o desafio ACME da #112.
    kubectl kustomize kubernetes/apae-atendimento/overlays/dev-public
    ```
 
-2. Disponibilizar a revisão aprovada na `main`, acompanhada pelo Argo CD.
-   Para uma validação controlada por revisão de PR, seguir o procedimento da
-   [#92](validacao-applications-overlays.md) em janela acordada.
+2. Integrar a revisão aprovada à `main` e aplicar o bootstrap da revisão que
+   inclui o [PR #133](https://github.com/IFPBEsp/APAE-INFRA/pull/133).
+   Confirmar que a raiz e as Applications de produto estão em sync manual
+   conforme o #133. Para validar um PR antes da integração, seguir o
+   [procedimento de revisão fixada da #92](validacao-applications-overlays.md)
+   em janela acordada, mantendo a sincronização manual e registrando o SHA.
 3. Confirmar o modo cluster e a disponibilidade dos CRDs e do TLS da #112.
    Reaplicar o [bootstrap do Argo CD](../../ansible/docs/argocd-bootstrap-recovery.md)
    para conceder `HTTPRoute` ao AppProject `apae`. Sincronizar manualmente a
    Application `nginx-gateway` e conferir o listener `https` programado.
-   Revisar a revisão sincronizada em cada Application de produto e aguardar
-   a conciliação automática com `prune` e `selfHeal` no ambiente `dev`.
-4. Para o aceite funcional, disponibilizar imagens com os caminhos da matriz,
-   a configuração e os segredos de cada produto, e réplicas prontas no
-   ambiente de validação. Os overlays versionados declaram zero réplicas.
-   Confirmar EndpointSlices com endpoints prontos para os Services da matriz.
+   Sincronizar `apae-root` manualmente para registrar as definições das filhas
+   e conferir o overlay, namespace e revisão de cada Application.
+4. Disponibilizar os digests aprovados, configurações, segredos e réplicas
+   para a janela de validação. Os overlays versionados declaram zero réplicas.
+   Revisar o diff e sincronizar cada Application manualmente, por produto,
+   com prune desativado. Se a janela exigir liberar o hostname somente
+   depois de validar os pods, sincronizar ConfigMaps, Services e Deployments
+   antes da HTTPRoute. Confirmar o rollout, os valores de ambiente dos
+   backends e os EndpointSlices prontos antes de liberar ou testar a rota.
 5. Conferir a entrada do Gateway nas condições de cada HTTPRoute. O comando
    a seguir exige um único parent com o controlador esperado e condições da
    geração atual. `Accepted` e `ResolvedRefs` comprovam o vínculo e a
@@ -98,9 +104,59 @@ redirect para HTTPS e o desafio ACME da #112.
        )'
    ```
 
-Para retirar uma rota, reverter sua inclusão no overlay pelo Git e conferir
-o prune da Application. A confirmação inclui o desaparecimento da HTTPRoute
-e a perda de acesso público ao prefixo.
+### Retirar uma rota
+
+1. Reverter a inclusão da HTTPRoute na revisão aprovada. Para o Atendimento,
+   voltar o path de `apae-atendimento-dev` de `dev-public` para `dev` e
+   sincronizar a raiz manualmente. Confirmar no diff da filha que a HTTPRoute
+   aparece como recurso a remover.
+2. Selecionar somente a HTTPRoute na Application filha e executar o sync
+   manual com prune. Por exemplo, para o Atendimento:
+
+   ```bash
+   argocd app sync apae-atendimento-dev --prune \
+     --resource gateway.networking.k8s.io:HTTPRoute:apae-atendimento
+   kubectl -n apae-dev get httproute apae-atendimento --ignore-not-found
+   ```
+
+3. Confirmar a ausência da rota e que o prefixo deixou de encaminhar ao
+   produto. Se o rollback também reverter configuração ou imagem, revisar
+   esse diff e sincronizar os recursos correspondentes com prune desativado.
+
+### Conferir a configuração dos pods
+
+As configurações de ativação da Gestão Escolar e do Atendimento entram via
+`envFrom`. O Argo CD sincroniza os ConfigMaps na wave `-1`, antes dos
+Deployments. O Kustomize replica os valores de ativação para as anotações
+do template dos pods, o que dispara um rollout quando eles mudam. Depois
+do sync, conferir o rollout e os valores públicos no ambiente dos novos pods:
+
+```bash
+kubectl -n apae-dev rollout status deployment/gestao-escolar-backend --timeout=3m
+kubectl -n apae-dev exec deployment/gestao-escolar-backend -- \
+  printenv SERVER_FORWARD_HEADERS_STRATEGY
+
+# Na janela de ativação do overlay dev-public do Atendimento:
+kubectl -n apae-dev rollout status deployment/atendimento --timeout=3m
+kubectl -n apae-dev exec deployment/atendimento -- \
+  printenv FRONT_END_URL JWT_COOKIE_SECURE
+```
+
+Conferir `native` na Gestão Escolar e a origem HTTPS aprovada seguida de
+`true` no Atendimento. Se a janela alterar outras variáveis consumidas por
+`envFrom`, programar a recriação dos pods após sincronizar o ConfigMap e
+confirmar os valores efetivos antes de liberar o tráfego.
+
+### Namespace do corte definitivo
+
+O alvo proposto para o corte da [#169](https://github.com/IFPBEsp/APAE-INFRA/issues/169)
+é `apae-prod`, namespace das Applications de produção do #133. A #169
+deve confirmar essa escolha no plano aprovado. Nesta revisão, o listener
+HTTPS aceita rotas de `apae-dev`, e `dev-public` habilita Atendimento
+apenas nesse ambiente. Para o corte em `apae-prod`, revisar juntos a
+admissão do namespace no listener, as HTTPRoutes e os Services locais dos
+overlays de produção e as políticas aplicáveis ao mesmo namespace. Manter
+um único conjunto de rotas para cada par hostname e prefixo no corte.
 
 ## Validação funcional e evidências
 
@@ -108,6 +164,14 @@ Executar no hostname compartilhado com TLS válido. Usar contas e dados de
 teste. Registrar data, revisão Argo CD, digest por produto, situação do
 listener e das rotas, código HTTP e resultado observado. Sanitizar capturas
 para remover tokens, valores de cookies, credenciais e dados pessoais.
+
+Antes dos testes de upload, sincronizar as políticas do
+[PR #182](https://github.com/IFPBEsp/APAE-INFRA/pull/182) junto às rotas do
+ambiente de validação. Conferir a admissão das políticas, os headers e o
+comportamento com imagens reais. Testar arquivos pequenos, próximos do
+teto e acima dele e registrar o resultado de upload e download, incluindo
+os casos esperados de `413`. Para o Atendimento, validar o teto multipart e
+o rollout do backend na mesma janela de ativação de `dev-public`.
 
 | Produto | Navegação, redirects e assets | API e autenticação |
 | --- | --- | --- |
@@ -201,6 +265,12 @@ opcional do Atendimento. O aceite do controller, a resolução das referências
 e os testes de aplicação precisam ser coletados após a sincronização da
 revisão aprovada.
 
+Em 01/12/2026, o `dry-run` no servidor também aceitou os ConfigMaps,
+Deployments e HTTPRoutes revisados da Gestão Escolar e do Atendimento.
+A renderização comprovou que as mudanças nos valores de ativação alteram
+o template dos pods. Os dois backends estavam com zero réplicas, e a
+leitura das variáveis nos containers segue para a janela de ativação.
+
 ## Habilitar o Atendimento
 
 1. Validar uma imagem que inclua as três mudanças e seja construída com
@@ -217,10 +287,11 @@ revisão aprovada.
    Spring continuam usando diretamente sua porta interna.
 3. Após o aceite do produto, revisar a alteração de `spec.source.path` da
    Application `apae-atendimento-dev` para
-   `kubernetes/apae-atendimento/overlays/dev-public` pelo Git. Sincronizar e
-   conferir as condições `Accepted` e `ResolvedRefs` da rota da mesma
-   forma que para os outros produtos. Repetir a matriz no hostname
-   compartilhado. Na migração de domínio, atualizar a origem
+   `kubernetes/apae-atendimento/overlays/dev-public` pelo Git. Sincronizar
+   ConfigMap e Deployments na ordem descrita acima e confirmar os valores
+   nos pods. Sincronizar a rota, conferir `Accepted` e `ResolvedRefs` e
+   então sincronizar as políticas de upload do #182. Repetir a matriz no
+   hostname compartilhado. Na migração de domínio, atualizar a origem
    `FRONT_END_URL` junto com o hostname da rota.
 
 ## Incluir uma aplicação

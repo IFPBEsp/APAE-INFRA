@@ -197,6 +197,32 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
                         'project-cert-manager.yaml'):
             self.assertLess(bootstrap.index(project), bootstrap.index('app-of-apps.yaml'))
 
+    def test_public_backend_config_changes_update_the_pod_template(self):
+        cases = (
+            ('gestao-escolar/overlays/dev', 'gestao-escolar-backend',
+             'gestao-escolar-backend-config', (
+                 ('SERVER_FORWARD_HEADERS_STRATEGY', 'forward-headers-strategy', ''),
+             )),
+            ('apae-atendimento/overlays/dev-public', 'atendimento', 'atendimento-config', (
+                ('FRONT_END_URL', 'front-end-url', ''),
+                ('JWT_COOKIE_SECURE', 'jwt-cookie-secure', 'value='),
+            )),
+        )
+        for overlay, deployment, config_map, fields in cases:
+            with self.subTest(overlay=overlay):
+                resources = {(item['kind'], item['metadata']['name']): item
+                             for item in render(f'kubernetes/{overlay}')}
+                config = resources['ConfigMap', config_map]
+                self.assertEqual(config['metadata']['annotations']['argocd.argoproj.io/sync-wave'],
+                                 '-1')
+                template = resources['Deployment', deployment]['spec']['template']
+                backend = next(container for container in template['spec']['containers']
+                               if container['name'] == deployment)
+                self.assertIn({'configMapRef': {'name': config_map}}, backend['envFrom'])
+                for key, annotation, prefix in fields:
+                    self.assertEqual(template['metadata']['annotations'][f'gitops.apae.org.br/{annotation}'],
+                                     prefix + config['data'][key])
+
 
 if __name__ == '__main__':
     unittest.main()
