@@ -10,6 +10,7 @@
 # Variáveis de entrada:
 #   EVENT_NAME       push | workflow_dispatch
 #   GIT_REF          referência da execução (precisa ser refs/heads/main)
+#   APPLY_ON_PUSH    "true" libera o apply por push (variável ANSIBLE_APPLY_ON_PUSH)
 #   INPUT_PLAYBOOK   perfil escolhido no disparo manual
 #   INPUT_TAGS       conjunto de tags escolhido no disparo manual
 #   INPUT_INVENTORY  inventário escolhido no disparo manual
@@ -36,7 +37,8 @@ playbooks_for_profile() {
     prepare) echo "prepare.yml" ;;
     hardening) echo "hardening.yml" ;;
     k3s-preflight) echo "k3s-preflight.yml" ;;
-    k3s) echo "k3s-preflight.yml k3s.yml" ;;
+    # k3s.yml fica fora: a role inicia e habilita o k3s sem consultar o modo
+    # ativo nem a trava da alternância (#140), o que derrubaria o modo Compose.
     k3s-verify) echo "k3s-verify.yml" ;;
     argocd) echo "argocd.yml" ;;
     configure-runtime-tls) echo "configure-runtime-tls.yml" ;;
@@ -46,7 +48,7 @@ playbooks_for_profile() {
 
 health_checks_for_profile() {
   case "$1" in
-    k3s | argocd) echo "check.yml k3s-verify.yml" ;;
+    argocd) echo "check.yml k3s-verify.yml" ;;
     *) echo "check.yml" ;;
   esac
 }
@@ -88,6 +90,9 @@ playbook_needs_vault() {
 
 case "${EVENT_NAME:-}" in
   push)
+    # Apply recorrente só depois da habilitação (guia, seção 10).
+    [ "${APPLY_ON_PUSH:-}" = "true" ] ||
+      fail "apply por push desabilitado; defina ANSIBLE_APPLY_ON_PUSH=true após a habilitação."
     profile="$PUSH_PROFILE"
     tags_selection="todas"
     inventory="production"
