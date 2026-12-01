@@ -61,8 +61,24 @@ class AnsibleApplyPlanTest(unittest.TestCase):
             **env,
         )
 
+    def test_push_is_disabled_until_enabled(self):
+        for value in (None, "", "false", "True", "1", "yes"):
+            with self.subTest(value=value):
+                env = {"EVENT_NAME": "push"}
+                if value is not None:
+                    env["APPLY_ON_PUSH"] = value
+                code, out, err = self.run_plan(**env)
+                self.assertNotEqual(code, 0)
+                self.assertNotIn("playbooks", out)
+                self.assertIn("ANSIBLE_APPLY_ON_PUSH", err)
+
+    def test_dispatch_does_not_depend_on_push_flag(self):
+        code, out, _ = self.dispatch("check")
+        self.assertEqual(code, 0)
+        self.assertEqual(out["playbooks"], "check.yml")
+
     def test_push_on_main_runs_baseline(self):
-        code, out, _ = self.run_plan(EVENT_NAME="push")
+        code, out, _ = self.run_plan(EVENT_NAME="push", APPLY_ON_PUSH="true")
         self.assertEqual(code, 0)
         self.assertEqual(out["profile"], "baseline")
         self.assertEqual(out["playbooks"], "prepare.yml hardening.yml")
@@ -72,7 +88,9 @@ class AnsibleApplyPlanTest(unittest.TestCase):
         self.assertEqual(out["needs_vault"], "false")
 
     def test_push_ignores_dispatch_inputs(self):
-        code, out, _ = self.run_plan(EVENT_NAME="push", INPUT_PLAYBOOK="argocd")
+        code, out, _ = self.run_plan(
+            EVENT_NAME="push", APPLY_ON_PUSH="true", INPUT_PLAYBOOK="argocd"
+        )
         self.assertEqual(code, 0)
         self.assertEqual(out["profile"], "baseline")
 
@@ -83,6 +101,7 @@ class AnsibleApplyPlanTest(unittest.TestCase):
                     code, _, err = self.run_plan(
                         EVENT_NAME=event,
                         GIT_REF=ref,
+                        APPLY_ON_PUSH="true",
                         INPUT_PLAYBOOK="check",
                         INPUT_INVENTORY="production",
                     )
@@ -92,13 +111,14 @@ class AnsibleApplyPlanTest(unittest.TestCase):
     def test_rejects_unexpected_events(self):
         for event in ("pull_request", "pull_request_target", "schedule", ""):
             with self.subTest(event=event):
-                code, _, _ = self.run_plan(EVENT_NAME=event)
+                code, _, _ = self.run_plan(EVENT_NAME=event, APPLY_ON_PUSH="true")
                 self.assertNotEqual(code, 0)
 
     def test_dispatch_profiles(self):
         cases = {
             "check": ("check.yml", "check.yml"),
-            "k3s": ("k3s-preflight.yml k3s.yml", "check.yml k3s-verify.yml"),
+            "k3s-preflight": ("k3s-preflight.yml", "check.yml"),
+            "k3s-verify": ("k3s-verify.yml", "check.yml"),
             "argocd": ("argocd.yml", "check.yml k3s-verify.yml"),
         }
         for profile, (playbooks, checks) in cases.items():
@@ -110,12 +130,14 @@ class AnsibleApplyPlanTest(unittest.TestCase):
 
     def test_vault_only_for_encrypted_playbooks(self):
         self.assertEqual(self.dispatch("argocd")[1]["needs_vault"], "true")
-        self.assertEqual(self.dispatch("k3s")[1]["needs_vault"], "false")
+        self.assertEqual(self.dispatch("hardening")[1]["needs_vault"], "false")
 
     def test_rejects_arbitrary_playbooks_and_paths(self):
         for value in (
             "activate-compose",
             "activate-cluster",
+            "k3s",
+            "k3s-smoke-test",
             "check.yml",
             "../playbooks/check",
             "/etc/passwd",
@@ -141,14 +163,16 @@ class AnsibleApplyPlanTest(unittest.TestCase):
                 self.assertNotEqual(code, 0)
 
     def test_fails_when_playbook_file_is_missing(self):
-        (self.ansible_dir / "playbooks" / "k3s.yml").unlink()
-        code, _, err = self.dispatch("k3s")
+        (self.ansible_dir / "playbooks" / "k3s-verify.yml").unlink()
+        code, _, err = self.dispatch("k3s-verify")
         self.assertNotEqual(code, 0)
-        self.assertIn("playbooks/k3s.yml", err)
+        self.assertIn("playbooks/k3s-verify.yml", err)
 
     def test_writes_github_output(self):
         output = self.ansible_dir / "github_output"
-        code, _, _ = self.run_plan(EVENT_NAME="push", GITHUB_OUTPUT=str(output))
+        code, _, _ = self.run_plan(
+            EVENT_NAME="push", APPLY_ON_PUSH="true", GITHUB_OUTPUT=str(output)
+        )
         self.assertEqual(code, 0)
         self.assertIn("playbooks=prepare.yml hardening.yml\n", output.read_text())
 
