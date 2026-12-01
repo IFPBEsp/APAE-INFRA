@@ -44,3 +44,5 @@ spec:
       kind: Ingress
     - group: networking.k8s.io
       kind: NetworkPolicy
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute

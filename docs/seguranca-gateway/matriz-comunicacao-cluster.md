@@ -1,6 +1,8 @@
 # Matriz de comunicação do cluster
 
-Os fluxos desta matriz descrevem a configuração prevista para os produtos. As imagens Docker estão disponíveis, mas os workloads dos produtos ainda não foram ativados no cluster. A conectividade será validada após a ativação.
+Esta matriz descreve os fluxos permitidos para os produtos em `apae-dev`.
+Em 01/12/2026, os Deployments de produto estavam em zero réplicas. A
+conectividade com as imagens reais será validada na ativação da #113.
 
 ## APAE Atendimento (`apae-dev`)
 
@@ -18,8 +20,9 @@ Os testes de conectividade do backend no cluster estão pendentes.
 
 | Origem | Destino | Porta | Finalidade | Evidência |
 | --- | --- | --- | --- | --- |
-| Data plane do Gateway | `gestao-escolar-frontend` | `3000/TCP` | Servir `/gestao-escolar` | Rota a confirmar na #113 |
-| Pod `app=gestao-escolar-frontend` | `gestao-escolar-backend` | `8080/TCP` | Encaminhar chamadas a `/gestao-escolar/api` pelo Next.js | Rewrite e URL confirmados no código e no workflow de build. Uso no cluster depende da rota da #113 |
+| Data plane do Gateway | `gestao-escolar-frontend` | `3000/TCP` | Servir `/gestao-escolar` | Política e rota declaradas |
+| Data plane do Gateway | `gestao-escolar-backend` | `8080/TCP` | Encaminhar a regra mais específica, `/gestao-escolar/api`, diretamente ao Spring | Política e rota declaradas |
+| Pod `app=gestao-escolar-frontend` do mesmo namespace | `gestao-escolar-backend` | `8080/TCP` | Permitir chamadas internas do frontend à API | Service e policy declarados. Uso efetivo a confirmar com a imagem |
 | Pod `app=gestao-escolar-backend` | Banco configurado por `DATASOURCE_URL` | A confirmar | Persistência da aplicação | Destino efetivo pendente |
 | Pod `app=gestao-escolar-backend` | MinIO configurado por `MINIO_URL` | A confirmar | Armazenamento de arquivos | Destino efetivo pendente |
 
@@ -34,8 +37,8 @@ Os testes de conectividade do backend no cluster estão pendentes.
 | Navegador | Endpoint de objetos configurado por `MINIO_PUBLIC_URL` | A confirmar | Abrir documentos por URL pré-assinada | Uso confirmado no código. Endereço e caminho de acesso pendentes |
 
 O Service `management-app` declara `3000/TCP`. O Deployment tem zero réplicas
-e referencia `management-app:unpublished`. Os fluxos desse componente ainda
-estão a definir.
+e referencia `management-app:unpublished`. A política de entrada bloqueia
+acesso de pods até haver um consumidor autorizado.
 
 ## Site Comemorativo (`apae-dev`)
 
@@ -102,6 +105,17 @@ O desenho de produção prevê que os workloads acessem PostgreSQL e MinIO
 por Services internos do k3s. Os manifests desses serviços definirão os
 nomes, namespaces e seletores. A issue #114 usará essas definições para
 restringir o acesso aos consumidores da matriz e validar os fluxos
-permitidos e bloqueados.
+permitidos e bloqueados. A consulta de 01/12/2026 ainda não mostrou
+Services de PostgreSQL ou MinIO no k3s. O console de dados e o coletor de
+métricas precisam de identidades e regras próprias na sua ativação. A
+consulta confirmou os Services dos produtos, do Argo CD e do Gateway como
+`ClusterIP`.
+
+As políticas dos produtos restringem a entrada. Os fluxos de saída para
+DNS, bancos, storage e integrações deverão ser validados com os destinos
+definitivos antes de restringi-los. Conferir também a entrada dos Services
+de dados no namespace de destino. Ao preparar `apae-prod` para a #169,
+replicar os controles nos overlays aprovados e validar os seletores com
+os rótulos efetivos de produção.
 
 [Estudo de comunicação interna](../nginx/04-comunicacao-aplicacoes-e-observabilidade.md#18-comunicação-interna)

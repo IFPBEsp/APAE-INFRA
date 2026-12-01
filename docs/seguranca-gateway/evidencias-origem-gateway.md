@@ -56,27 +56,54 @@ verificou dez portas TCP na VPS.
 
 A rota, o Pod, o Service, o listener HTTPS e o Secret TLS temporários
 foram removidos. O rollout do data plane foi concluído após a limpeza.
-A aplicação do filtro às rotas definitivas da #113 e a validação dos
-headers nas aplicações dos produtos continuam pendentes.
 
-## Configuração prevista para as rotas dos produtos
+## Filtros nas rotas dos produtos
 
-Adicionar este filtro a cada regra de HTTPRoute que encaminha tráfego público
-para um produto. Se a regra já tiver filtros, incluir este na lista existente.
+As HTTPRoutes da #113 passam a incluir este filtro em todas as regras de
+backend, incluindo as duas regras da Gestão Escolar e a rota de Atendimento
+do overlay `dev-public`. O redirect HTTP e o HTTP-01 usam suas próprias rotas.
 
 ```yaml
 filters:
   - type: RequestHeaderModifier
     requestHeaderModifier:
       remove:
+        - Forwarded
         - X-Forwarded-For
+        - X-Forwarded-Prefix
 ```
 
-Os testes HTTP e HTTPS confirmaram a remoção de `X-Forwarded-For` e o preenchimento de
-`X-Real-IP`, `X-Forwarded-Proto` e `X-Forwarded-Host` pelo Gateway. Antes de
-usar esses valores nas aplicações, validar quais proxies podem alcançá-las
-e como cada proxy interno trata os headers.
+O Gateway gera `X-Real-IP`, `X-Forwarded-Proto` e `X-Forwarded-Host` com
+os dados da conexão e da rota. Os backends internos do Geral e do
+Atendimento recebem conexões de seus frontends. Conferir o comportamento
+de cada proxy intermediário antes de tratar esses headers como metadados
+de origem no backend. A autenticação e a autorização continuam nas
+aplicações. [Headers de proxy do NGINX Gateway Fabric](https://docs.nginx.com/nginx-gateway-fabric/traffic-management/request-response-headers/)
 
-Na topologia testada, o Gateway recebe a conexão externa diretamente.
-A configuração prevista mantém `rewriteClientIP` e PROXY Protocol
-desabilitados.
+Na topologia atual, o Gateway recebe a conexão externa diretamente e mantém
+`rewriteClientIP` e PROXY Protocol desabilitados. Se houver um intermediário
+no futuro, revisar o IP observado pelo data plane e a lista de proxies
+autorizados antes de alterar a configuração. O rate limiting da #115 só
+deve usar a origem validada para a topologia efetiva.
+
+Em 01/12/2026, o Gateway `ClusterIP` isolado do
+[ensaio de NetworkPolicy](evidencias-networkpolicy.md#revisão-das-políticas-de-produto)
+renderizou a regra do Geral e retornou `Accepted=True` e `ResolvedRefs=True`.
+O backend sintético recebeu os mesmos metadados de origem na requisição
+normal e na requisição com valores de teste. `Forwarded`,
+`X-Forwarded-For` e `X-Forwarded-Prefix` chegaram ausentes.
+`X-Forwarded-Host`, `X-Forwarded-Proto` e `X-Real-IP` foram gerados
+pelo Gateway. O ensaio usou HTTP pela rede interna. As evidências de
+HTTPS externo e pós-reinício acima são do ensaio de novembro.
+
+## Aceite com os produtos
+
+Com a revisão aprovada e as imagens ativas, registrar o estado das rotas
+e dos endpoints e conferir a entrada pelo hostname HTTPS. Validar em cada
+produto o esquema e o host nos redirects, a origem registrada pelo
+Gateway e os metadados de origem recebidos em cada salto. Usar somente
+valores sintéticos no teste e sanitizar os logs. Na janela da
+[#169](https://github.com/IFPBEsp/APAE-INFRA/issues/169), repetir o teste
+externo após o reinício controlado para confirmar a persistência dos
+controles na configuração definitiva. Os resultados de novembro
+correspondem ao ensaio com backend temporário.
