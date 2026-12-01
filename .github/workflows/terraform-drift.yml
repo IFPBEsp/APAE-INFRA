@@ -81,6 +81,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
+    environment: terraform-drift
+
+    permissions:
+      contents: read
+      issues: write
+
     env:
       TF_TOKEN_app_terraform_io: ${{ secrets.TF_TOKEN_app_terraform_io }}
 
@@ -140,3 +146,30 @@ jobs:
               exit 1
               ;;
           esac
+
+      - name: Open drift issue
+        if: steps.drift.outputs.exit_code == '2'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENV_NAME: ${{ matrix.environment }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+
+          title="Terraform drift detectado em ${ENV_NAME}"
+
+          existing="$(gh issue list \
+            --state open \
+            --search "in:title ${title}" \
+            --json number \
+            --jq 'length')"
+
+          if [ "$existing" -gt 0 ]; then
+            echo "Open issue already exists for ${ENV_NAME}."
+            exit 0
+          fi
+
+          gh issue create \
+            --title "$title" \
+            --body "$(printf 'Drift detectado no ambiente `%s` pelo workflow de detecção.\n\n- Execução: %s\n\nAnalise o plano nos logs do workflow e, se confirmado, corrija via PR e execute um apply controlado.\n' "$ENV_NAME" "$RUN_URL")"
