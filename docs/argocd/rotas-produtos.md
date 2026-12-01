@@ -78,8 +78,9 @@ redirect para HTTPS e o desafio ACME da #112.
    para a janela de validação. Os overlays versionados declaram zero réplicas.
    Revisar o diff e sincronizar cada Application manualmente, por produto,
    com prune desativado. Se a janela exigir liberar o hostname somente
-   depois de validar os pods, sincronizar ConfigMaps, Services e Deployments
-   antes da HTTPRoute. Confirmar o rollout, os valores de ambiente dos
+   depois de validar os pods, sincronizar NetworkPolicies e ConfigMaps
+   antes dos Deployments e sincronizar os Services antes da HTTPRoute.
+   Confirmar o rollout, os valores de ambiente dos
    backends e os EndpointSlices prontos antes de liberar ou testar a rota.
 5. Conferir a entrada do Gateway nas condições de cada HTTPRoute. O comando
    a seguir exige um único parent com o controlador esperado e condições da

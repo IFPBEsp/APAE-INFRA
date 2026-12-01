@@ -5,6 +5,9 @@ namespace: apae-dev
 
 resources:
   - ../../base
+  - networkpolicy-api.yaml
+  - networkpolicy-apae.yaml
+  - networkpolicy-management-app.yaml
   - httproute.yaml
 
 replicas:

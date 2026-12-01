@@ -14,6 +14,13 @@ spec:
         - path:
             type: PathPrefix
             value: /gestao-escolar/api
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - Forwarded
+              - X-Forwarded-For
+              - X-Forwarded-Prefix
       backendRefs:
         - name: gestao-escolar-backend
           port: 8080
@@ -21,6 +28,13 @@ spec:
         - path:
             type: PathPrefix
             value: /gestao-escolar
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - Forwarded
+              - X-Forwarded-For
+              - X-Forwarded-Prefix
       backendRefs:
         - name: gestao-escolar-frontend
           port: 3000

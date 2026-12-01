@@ -14,6 +14,13 @@ spec:
         - path:
             type: PathPrefix
             value: /apae-geral
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - Forwarded
+              - X-Forwarded-For
+              - X-Forwarded-Prefix
       backendRefs:
         - name: apae
           port: 3000

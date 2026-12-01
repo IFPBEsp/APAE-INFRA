@@ -177,6 +177,12 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
                     'rules': [
                         {
                             'matches': [{'path': {'type': 'PathPrefix', 'value': prefix}}],
+                            'filters': [{
+                                'type': 'RequestHeaderModifier',
+                                'requestHeaderModifier': {
+                                    'remove': ['Forwarded', 'X-Forwarded-For', 'X-Forwarded-Prefix'],
+                                },
+                            }],
                             'backendRefs': [{'name': name, 'port': port}],
                         }
                         for prefix, name, port in rules
@@ -189,6 +195,60 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
                     self.assertEqual(service['metadata']['namespace'], 'apae-dev')
                     self.assertEqual(service['spec'].get('type', 'ClusterIP'), 'ClusterIP')
                     self.assertIn(port, {entry['port'] for entry in service['spec']['ports']})
+
+    def test_dev_ingress_policies_only_allow_the_gateway_and_named_frontends(self):
+        project = load('argocd/project.yaml')['spec']
+        self.assertIn({'group': 'networking.k8s.io', 'kind': 'NetworkPolicy'},
+                      project['namespaceResourceWhitelist'])
+        gateway = {
+            'namespaceSelector': {'matchLabels': {
+                'kubernetes.io/metadata.name': 'nginx-gateway',
+            }},
+            'podSelector': {'matchLabels': {
+                'app.kubernetes.io/instance': 'ngf',
+                'app.kubernetes.io/managed-by': 'ngf-nginx',
+                'app.kubernetes.io/name': 'apae-gateway-nginx',
+                'gateway.networking.k8s.io/gateway-name': 'apae-gateway',
+            }},
+        }
+        expected = {
+            'apae-geral/overlays/dev': {
+                'apae': (3000, [gateway]),
+                'api': (8080, [{'podSelector': {'matchLabels': {'app': 'apae'}}}]),
+                'management-app': (3000, []),
+            },
+            'apae-atendimento/overlays/dev-public': {
+                'atendimento-app': (3000, [gateway]),
+                'atendimento': (8080, [{'podSelector': {'matchLabels': {'app': 'atendimento-app'}}}]),
+            },
+            'gestao-escolar/overlays/dev': {
+                'gestao-escolar-frontend': (3000, [gateway]),
+                'gestao-escolar-backend': (8080, [
+                    gateway, {'podSelector': {'matchLabels': {'app': 'gestao-escolar-frontend'}}},
+                ]),
+            },
+            'site-comemorativo/overlays/dev': {'site-comemorativo': (3000, [gateway])},
+        }
+        for overlay, targets in expected.items():
+            with self.subTest(overlay=overlay):
+                resources = render(f'kubernetes/{overlay}')
+                policies = [item for item in resources if item['kind'] == 'NetworkPolicy']
+                self.assertEqual(len(policies), len(targets))
+                for policy in policies:
+                    self.assertEqual(policy['metadata']['namespace'], 'apae-dev')
+                    self.assertEqual(policy['metadata']['annotations']['argocd.argoproj.io/sync-wave'],
+                                     '-1')
+                    spec = policy['spec']
+                    destination = spec['podSelector']['matchLabels']['app']
+                    port, peers = targets[destination]
+                    self.assertEqual(spec, {
+                        'podSelector': {'matchLabels': {'app': destination}},
+                        'policyTypes': ['Ingress'],
+                        'ingress': [{'from': peers, 'ports': [{'port': port, 'protocol': 'TCP'}]}]
+                        if peers else [],
+                    })
+                self.assertEqual({policy['spec']['podSelector']['matchLabels']['app'] for policy in policies},
+                                 set(targets))
 
     def test_bootstrap_applies_projects_before_the_root(self):
         tasks = load('ansible/roles/argocd_bootstrap/tasks/bootstrap.yml')

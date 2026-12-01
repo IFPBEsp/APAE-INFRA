@@ -7,6 +7,7 @@ on:
       - '.github/workflows/docker-build-publish-image.yml'
       - 'argocd/**'
       - 'kubernetes/*/overlays/dev/**'
+      - 'kubernetes/*/overlays/dev-public/**'
       - 'kubernetes/apae-atendimento/overlays/dev-public/**'
       - 'kubernetes/infra/nginx-gateway*/**'
       - 'ansible/roles/argocd_bootstrap/tasks/bootstrap.yml'

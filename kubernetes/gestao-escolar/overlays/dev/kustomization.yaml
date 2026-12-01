@@ -5,6 +5,8 @@ namespace: apae-dev
 
 resources:
   - ../../base
+  - networkpolicy-gestao-escolar-frontend.yaml
+  - networkpolicy-gestao-escolar-backend.yaml
   - httproute.yaml
 
 patches:
