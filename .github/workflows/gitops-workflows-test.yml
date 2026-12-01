@@ -5,12 +5,17 @@ on:
     paths:
       - '.github/workflows/update-image-overlay-*.yml'
       - '.github/workflows/docker-build-publish-image.yml'
+      - 'argocd/**'
+      - 'ansible/roles/argocd_bootstrap/tasks/bootstrap.yml'
+      - 'tests/test_gateway_projects.py'
       - 'tests/test_main_image_policy.py'
       - '.github/workflows/gitops-workflows-test.yml'
       - 'tests/test_update_image_overlay.py'
       - 'tests/test_runtime_tls.py'
       - 'ansible/roles/runtime_mode/templates/**'
       - 'ansible/inventories/production/group_vars/production.yml'
+      - 'tests/test_ansible_apply_plan.py'
+      - 'ansible/scripts/apply-plan.sh'
       - '.github/actions/setup-kustomize/**'
 
 permissions:
