@@ -170,6 +170,12 @@ jobs:
             exit 0
           fi
 
+          body="Drift detectado no ambiente \`$ENV_NAME\` pelo workflow de detecção.
+
+          - Execução: $RUN_URL
+
+          Analise o plano nos logs do workflow e, se confirmado, corrija via PR e execute um apply controlado."
+
           gh issue create \
             --title "$title" \
-            --body "$(printf 'Drift detectado no ambiente `%s` pelo workflow de detecção.\n\n- Execução: %s\n\nAnalise o plano nos logs do workflow e, se confirmado, corrija via PR e execute um apply controlado.\n' "$ENV_NAME" "$RUN_URL")"
+            --body "$body"
