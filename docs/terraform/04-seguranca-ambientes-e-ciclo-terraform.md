@@ -144,7 +144,7 @@ reviewer autorizado
 job de apply
 ```
 
-No estágio atual, o estudo recomenda aprovação humana para mudanças críticas e produção. Na implementação (issue #89), a aprovação é exigida pelo environment `production` do GitHub, conforme a seção 13.
+No estágio atual, o estudo recomenda aprovação humana para mudanças críticas e produção. Na implementação (issue #89), a aprovação é exigida pelo environment `terraform-apply` do GitHub, conforme a seção 13.
 
 ---
 
@@ -295,22 +295,31 @@ Isso reforça a separação de responsabilidades proposta pelo estudo.
 
 ## 13. Pipeline de apply com aprovação manual
 
-A implementação do ciclo `plan` → `apply` está em `.github/workflows/terraform-apply.yml` (issue #89).
+A implementação do ciclo `plan` → `apply` está em `.github/workflows/terraform-apply.yml` (issue #89). O pipeline é dividido em dois jobs encadeados: `plan` gera o plano salvo e o publica como artefato; `apply` consome esse artefato após aprovação manual.
 
 ```text
 push em main (terraform/**) ou workflow_dispatch
   ↓
-environment: production — aprovação manual
+job plan: checkout → setup terraform → init → plan (saved plan)
   ↓
-checkout → setup terraform → init → plan (saved plan) → apply
+upload do artefato terraform-plan (actions/upload-artifact)
+  ↓
+revisão do plano nos logs/artefato do job plan
+  ↓
+job apply (needs: plan): download do artefato (actions/download-artifact)
+  ↓
+environment: terraform-apply — aprovação manual
+  ↓
+init → apply do arquivo de plano baixado
 ```
 
 Pontos do fluxo:
 
 - o `terraform init` conecta ao backend remoto HCP Terraform configurado na issue #87, que também fornece o lock do state;
-- o `terraform plan` grava o plano em arquivo com `-out` e o `terraform apply` consome exatamente esse arquivo, sem recalcular o plan entre as etapas;
-- a diretiva `concurrency` com `cancel-in-progress: false` garante apenas um apply por vez no ambiente, evitando corrida sobre o lock do state;
-- a aprovação humana acontece no GitHub Environment `production` (Settings > Environments), antes da execução do job de apply.
+- o `terraform plan` do job `plan` grava o plano em arquivo com `-out` e o envia como artefato; o job `apply` declara `needs: plan`, baixa o mesmo artefato e executa o `apply` sobre esse arquivo, sem recalcular o plan entre as etapas;
+- a revisão do plano acontece antes da aprovação: o resultado de `plan` fica disponível nos logs e no artefato do job `plan`, que roda sem environment protegido;
+- a diretiva `concurrency` com `cancel-in-progress: false` garante apenas uma execução por vez no pipeline, evitando corrida sobre o lock do state;
+- a aprovação humana acontece no GitHub Environment `terraform-apply` (Settings > Environments), aplicada ao job `apply` — ou seja, depois que o plano já foi gerado e revisado.
 
 ---
 
@@ -321,14 +330,18 @@ A rotina de drift está em `.github/workflows/terraform-drift.yml` (issue #89):
 ```text
 schedule (diário) ou workflow_dispatch
   ↓
+discover: lista os root modules de terraform/environments
+  ↓
+environment: terraform-drift — aprovação manual por ambiente
+  ↓
 terraform plan -detailed-exitcode
   ↓
 0 → sem divergência
 1 → erro no plan → o job reprova (exit 1)
-2 → divergência detectada → o job emite ::warning:: e segue verde
+2 → divergência detectada → ::warning:: + issue automática
 ```
 
-Com código 2 o job não falha: ele publica um `::warning::` no Actions sinalizando a divergência (possível desvio entre dev e main, a validar conforme a issue #89). Só um erro real de `terraform plan` (código diferente de 0 e 2) reprova o job. A correção segue a estratégia da [seção 11 do documento 03](03-bootstrap-state-locking-e-drift.md):
+Com código 2 o job não falha: ele publica um `::warning::` no Actions sinalizando a divergência e, em seguida, usa o `gh issue create` (autenticado com o `GITHUB_TOKEN`) para abrir uma issue de alerta no repositório, vinculada ao ambiente e à execução do workflow. A abertura é inteligente: se já existir uma issue aberta para o mesmo ambiente, nenhuma nova é criada. Só um erro real de `terraform plan` (código diferente de 0 e 2) reprova o job. A correção segue a estratégia da [seção 11 do documento 03](03-bootstrap-state-locking-e-drift.md):
 
 ```text
 drift detectado
@@ -353,18 +366,20 @@ git revert <commit-errado>
 git push origin <branch>
 ```
 
-Em seguida, abrir e mesclar o PR para a branch principal. O push em `main` com mudanças em `terraform/**` re-dispara o pipeline de apply, que exige aprovação manual no environment `production` antes de executar.
+Em seguida, abrir e mesclar o PR para a branch principal. O push em `main` com mudanças em `terraform/**` re-dispara o pipeline de apply, que gera o plano no job `plan` e exige aprovação manual no environment `terraform-apply` antes de executar o job `apply`.
 
 ```text
 git revert
   ↓
 PR → merge em main
   ↓
-pipeline de apply
+pipeline de apply: job plan (saved plan como artefato)
   ↓
-aprovação manual (production)
+revisão do plano
   ↓
-apply reconcilia a infraestrutura
+aprovação manual (terraform-apply)
+  ↓
+job apply reconcilia a infraestrutura
 ```
 
 Como descrito na [seção 10](#10-rollback), `git revert` recupera a configuração anterior, mas não recupera dados nem recursos destruídos. Rollback de dados é responsabilidade da política de backup (issues #107 e #108).
