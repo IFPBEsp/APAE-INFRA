@@ -13,6 +13,7 @@
 - [Matriz de rede e segurança do Gateway](seguranca-gateway/matriz-comunicacao-cluster.md)
 - [Hostname temporário, operação TLS e migração de domínio](argocd/tls-gateway.md)
 - [Rotas dos produtos, matriz e validação no hostname compartilhado](argocd/rotas-produtos.md)
+- [Políticas HTTP do Gateway e validação de tráfego](argocd/politicas-http-gateway.md)
 - [Fluxo de comunicação entre repositórios](fluxo-comunicacao-repositorios.md)
 - [Boas práticas do repositório](boas-praticas/README.md)
 - [Workflows reutilizáveis de validação Kubernetes](workflows/reusable-k8s-lint.md)

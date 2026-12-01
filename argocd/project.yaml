@@ -40,6 +40,12 @@ spec:
       kind: Job
     - group: batch
       kind: CronJob
+    - group: gateway.nginx.org
+      kind: ClientSettingsPolicy
+    - group: gateway.nginx.org
+      kind: ProxySettingsPolicy
+    - group: gateway.nginx.org
+      kind: RateLimitPolicy
     - group: networking.k8s.io
       kind: Ingress
     - group: networking.k8s.io
