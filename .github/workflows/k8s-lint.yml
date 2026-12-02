@@ -30,6 +30,7 @@ jobs:
         kubernetes/apae-geral/overlays/prod
         kubernetes/gestao-escolar/overlays/prod
         kubernetes/site-comemorativo/overlays/prod
+        kubernetes/infra
 
   argocd:
     name: Lint Argo CD manifests
