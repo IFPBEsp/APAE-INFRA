@@ -37,7 +37,7 @@ Itens abaixo são critérios propostos para detalhar a [issue #108](https://gith
 | Definir recuperação dos Secrets | #93 / custodiantes | Chaves e fontes recuperáveis fora do cluster, inclusive versões antigas |
 | Homologar bootstrap controlado | #91 / Infra | ArgoCD reconstruído sem liberar escrita antes dos dados |
 | Provisionar destino e acessos | Infra e administrador da conta | Bucket privado, MFA, tokens restritos e teste de leitura/exclusão |
-| Implantar pipeline no host | Infra / Ansible | Timers com timezone, trava compartilhada com alternância/TLS (#140 / PR #145), timeouts, staging protegido, dumps e restauração do estado anterior do k3s em sucesso/falha |
+| Implantar pipeline no host | Infra / Ansible | Timers com timezone, exclusão mútua entre captura e manutenção, hooks para pausar escrita e retomar serviços, staging protegido e instalação do [runbook da #108](../../ansible/docs/backup-recovery.md) |
 | Validar retenção real | Infra | Todas as capturas das últimas 48h e uma diária até 7 dias; validar reserva de até 15 dumps por banco; dry-run revisado; prune e check sem conflito |
 | Implantar observabilidade externa | Observabilidade | Falha e ausência do host detectadas; mensagens recebidas por titular e suplente |
 | Validar estimativa inicial na implementação | Infra | Cenários do documento 06 revistos com piloto de 14 dias, operações, duração e orçamento |

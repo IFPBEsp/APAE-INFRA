@@ -1,0 +1,14 @@
+[Unit]
+Description=Capture the APAE k3s backup
+Wants=network-online.target
+After=network-online.target
+OnFailure=apae-backup-notify@alert.service
+
+[Service]
+Type=oneshot
+UMask=0077
+EnvironmentFile={{ backup_environment_file }}
+ExecStart=/usr/local/sbin/apae-backup backup
+ExecStopPost=/usr/local/sbin/apae-backup recover
+TimeoutStartSec=2h
+TimeoutStopSec=10min

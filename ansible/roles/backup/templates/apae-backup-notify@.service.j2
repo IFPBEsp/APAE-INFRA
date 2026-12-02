@@ -1,0 +1,11 @@
+[Unit]
+Description=Notify the APAE backup monitoring service
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+EnvironmentFile={{ backup_environment_file }}
+ExecStart=/usr/local/sbin/apae-backup %i
+TimeoutStartSec=30s
