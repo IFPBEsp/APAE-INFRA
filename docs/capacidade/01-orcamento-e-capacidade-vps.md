@@ -75,32 +75,37 @@ Conforme implementado no template Ansible `ansible/roles/k3s/templates/config.ya
 | `kube-reserved` | 250m | 512 MiB | Processos `k3s server`, `containerd`, `kubelet` |
 | **Subtotal Reservas** | **500m** | **1.024 MiB** | **Reserva obrigatória do nó** |
 
-> **Capacidade Efetiva Alocável para Pods (Node Allocatable):**
+> **Capacidade Efetiva Alocável para Pods (`kubectl describe node` real em 01/12/2026):**
 >
-> * **CPU Alocável:** $2.000\text{m} - 500\text{m} = \mathbf{1.500\text{m}}$
-> * **Memória Alocável:** $3.725\text{ MiB} - 1.024\text{ MiB} - \text{Eviction Threshold (100 MiB)} \approx \mathbf{2.600\text{ MiB}}$
+> * **Capacity Real:** `2` vCPUs (`2.000m`) e `4.009.244 KiB` (`~3.915 MiB`) de RAM.
+> * **CPU Alocável (`Allocatable.cpu`):** **`1.500m`** ($2.000\text{m} - 500\text{m}$ de reservas).
+> * **Memória Alocável (`Allocatable.memory`):** **`2.960.668 KiB` (`~2.891 MiB`)** ($3.915\text{ MiB} - 1.024\text{ MiB}$ de reservas; o valor real é ~291 MiB maior que a estimativa conservadora inicial de `2.600 MiB`).
 
 ---
 
-### 3.2. Plataforma Base do Cluster (kube-system + ArgoCD + Gateway)
+### 3.2. Plataforma Base do Cluster (`kube-system`, `argocd`, `nginx-gateway`, `cert-manager`)
 
-Comparativo entre os valores declarados nos manifests e o **consumo real medido** na VPS via `kubectl top`:
+Comparativo entre os **requests/limits efetivos registrados no nó (`kubectl describe node` em 01/12/2026)** e o **consumo real medido via `kubectl top` (em 26/11/2026)**:
 
-| Componente | Pod / Deployment | Request CPU | Request RAM | Consumo Real CPU | Consumo Real RAM | Limit CPU | Limit RAM |
+| Namespace | Pod / Workload | Request CPU (Nó) | Request RAM (Nó) | Consumo Real CPU | Consumo Real RAM | Limit CPU (Nó) | Limit RAM (Nó) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `kube-system` | `coredns` | 100m | 70 MiB | **2m** | **22 MiB** | 200m | 170 MiB |
-| `kube-system` | `metrics-server` | 100m | 100 MiB | **3m** | **33 MiB** | 200m | 200 MiB |
-| `kube-system` | `local-path-provisioner` | 50m | 50 MiB | **1m** | **13 MiB** | 100m | 100 MiB |
-| `kube-system` | `sealed-secrets-controller` | **50m** | **64 MiB** | **1m** | **8 MiB** | **200m** | **128 MiB** |
-| `argocd` | `argocd-application-controller` | 100m | 256 MiB | **2m** | **243 MiB** | 500m | 768 MiB |
-| `argocd` | `argocd-server` | 50m | 128 MiB | **1m** | **39 MiB** | 300m | 384 MiB |
-| `argocd` | `argocd-repo-server` | 100m | 128 MiB | **1m** | **45 MiB** | 500m | 512 MiB |
-| `argocd` | `argocd-redis` | 25m | 64 MiB | **3m** | **8 MiB** | 200m | 192 MiB |
-| `nginx-gateway` | `ngf-nginx-gateway-fabric` | 100m | 128 MiB | **3m** | **37 MiB** | 500m | 256 MiB |
-| `nginx-gateway` | `apae-gateway-nginx` | 100m | 128 MiB | **7m** | **45 MiB** | 500m | 256 MiB |
-| **Total Plataforma** | *(10 pods)* | **775m** | **1.116 MiB** | **24m (1,2%)** | **493 MiB** | **3.200m** | **2.966 MiB** |
+| `kube-system` | `coredns` | 100m | 70 MiB | 2m | 22 MiB | 0 *(sem limit)* | 170 MiB |
+| `kube-system` | `metrics-server` | 100m | 70 MiB | 3m | 33 MiB | 0 *(sem limit)* | 0 *(sem limit)* |
+| `kube-system` | `local-path-provisioner` | 0 *(BestEffort)* | 0 *(BestEffort)* | 1m | 13 MiB | 0 *(sem limit)* | 0 *(sem limit)* |
+| `kube-system` | `sealed-secrets-controller` | 50m | 64 MiB | 1m | 8 MiB | 200m | 128 MiB |
+| `argocd` | `argocd-application-controller-0` | 100m | 256 MiB | 2m | 243 MiB | 500m | 768 MiB |
+| `argocd` | `argocd-server` | 50m | 128 MiB | 1m | 39 MiB | 300m | 384 MiB |
+| `argocd` | `argocd-repo-server` | 100m | 128 MiB | 1m | 45 MiB | 500m | 512 MiB |
+| `argocd` | `argocd-redis` | 25m | 64 MiB | 3m | 8 MiB | 200m | 192 MiB |
+| `nginx-gateway` | `ngf-nginx-gateway-fabric` | 0 *(BestEffort)* | 0 *(BestEffort)* | 3m | 37 MiB | 0 *(sem limit)* | 0 *(sem limit)* |
+| `nginx-gateway` | `apae-gateway-nginx` | 0 *(BestEffort)* | 0 *(BestEffort)* | 7m | 45 MiB | 0 *(sem limit)* | 0 *(sem limit)* |
+| `cert-manager` | `cert-manager` *(3 pods)* | 0 *(BestEffort)* | 0 *(BestEffort)* | *(a medir)* | *(a medir)* | 0 *(sem limit)* | 0 *(sem limit)* |
+| **Total Efetivo no Nó** | *(13 pods no baseline)* | **525m (35%)** | **780 MiB (26%)** | **24m (1,2%)** | **493 MiB** | **1.700m (113%)** | **2.154 MiB (74%)** |
 
-> **Descoberta da Medição Real:** Em repouso, a plataforma consome apenas **24m de CPU** e **493 MiB de RAM real** (menos da metade dos 1.052 MiB solicitados via requests). Isso comprova empiricamente que os requests atuais estão superdimensionados para o repouso.
+> **Explicação da divergência entre a estimativa inicial (`775m / 1.116 MiB`) e os `525m / 780 MiB` reais no nó:**
+> O `kubectl describe node` comprovou que apenas 7 dos 13 pods da plataforma possuem `requests` configurados (`argocd` = `275m / 576 MiB`, `coredns` = `100m / 70 MiB`, `metrics-server` = `100m / 70 MiB` e `sealed-secrets-controller` = `50m / 64 MiB`), somando exatamente **`525m` de CPU** e **`780 MiB` de RAM**. Os pods de `local-path-provisioner`, `nginx-gateway` (2 pods) e `cert-manager` (3 pods, adicionados posteriormente) estão rodando sem `requests`/`limits` (`0 / 0`, classe QoS `BestEffort`), o que explica a diferença de `-250m` de CPU e `-336 MiB` de RAM em relação à estimativa teórica anterior.
+>
+> **Descoberta da Medição Real:** Em repouso, os 10 pods medidos em 26/11 consomem apenas **24m de CPU** e **493 MiB de RAM real**, comprovando que os requests declarados superam com folga o consumo em ociosidade. Contudo, os pods em `BestEffort` (`nginx-gateway`, `local-path-provisioner` e `cert-manager`) ficam sujeitos a serem encerrados primeiro em caso de pressão de memória.
 
 ---
 
@@ -124,21 +129,21 @@ Valores declarados nos manifests em `kubernetes/*/base/`:
 
 ## 4. Balanço Geral de Capacidade
 
-Comparativo entre a capacidade alocável do nó e a demanda consolidada:
+Comparativo entre o **`Allocatable` real do nó (`1.500m` CPU e `2.891 MiB` RAM)** obtido via `kubectl describe node` e a demanda consolidada ao somar os 8 pods dos produtos (`950m` CPU / `1.408 MiB` RAM):
 
-| Métrica | CPU Alocável | Memória Alocável | Observações |
+| Métrica | CPU (`Allocatable` Real) | Memória (`Allocatable` Real) | Observações |
 | :--- | :---: | :---: | :--- |
-| **Capacidade Disponível para Pods** | **1.500m** | **2.600 MiB** | Após reservas de SO e k3s |
-| Demandas Plataforma (Requests) | 725m | 1.052 MiB | ArgoCD, NGF, kube-system |
-| Demandas Produtos (Requests) | 950m | 1.408 MiB | 8 pods de produtos |
-| **Soma Total dos Requests** | **1.675m** | **2.460 MiB** | Concorrência de todos os pods |
-| **Saldo / Folga de Agendamento** | **-175m** *(déficit)* | **+140 MiB** *(~5%)* | **Risco de agendamento rejeitado** |
-| **Soma Total dos Limits** | **7.500m** *(375%)* | **5.654 MiB** *(152%)* | Risco severo de OOMKill sob estresse |
+| **Capacidade Disponível para Pods (`Allocatable`)** | **1.500m** | **2.891 MiB** | `2.960.668 KiB` reais após reservas de SO e k3s |
+| Demandas Plataforma Efetiva (13 pods atuais) | 525m | 780 MiB | Soma real no nó (6 pods em `BestEffort` com `0/0`) |
+| Demandas Produtos (8 pods declarados) | 950m | 1.408 MiB | Manifests atuais em `kubernetes/*/base/` |
+| **Soma Total dos Requests** | **1.475m** | **2.188 MiB** | Concorrência de todos os 21 pods |
+| **Saldo / Folga de Agendamento** | **+25m** *(~1,7%)* | **+703 MiB** *(~24,3%)* | **Folga de CPU crítica; bloqueia rollouts e novos componentes** |
+| **Soma Total dos Limits** | **6.200m** *(310%)* | **4.970 MiB** *(172%)* | Considerando limits efetivos da plataforma (`1.700m / 2.154 MiB`) + produtos |
 
-> **Alerta de Saturação Teórica:**
+> **Alerta de Saturação no Agendamento:**
 >
-> 1. A soma dos **CPU Requests** (1.675m) ultrapassa a capacidade alocável de CPU (1.500m) em **175m**. O Kubelet rejeitará o agendamento de pelo menos um pod se todos forem ativados com esses requests.
-> 2. A margem de **Memória RAM** restante é de apenas **140 MiB (~5%)**. Qualquer oscilação ou pico de inicialização provocará eviction ou OOMKill.
+> 1. Usando os **requests efetivos atuais da plataforma (`525m / 780 MiB`)**, a ativação simultânea de todos os 8 pods dos produtos deixaria apenas **+25m de CPU** alocável. Como qualquer frontend ou API pede `100m` a `250m` de CPU, não haveria margem para `RollingUpdate` (`maxSurge=1`), nem para definir requests nos 6 pods que hoje estão em `BestEffort` (`nginx-gateway`, `local-path-provisioner` e `cert-manager`) ou adicionar a observabilidade da [#116](https://github.com/IFPBEsp/APAE-INFRA/issues/116).
+> 2. Caso todos os pods da plataforma recebessem requests mínimos explícitos (ex.: adicionando ~`250m / 336 MiB` para `nginx-gateway`, `local-path` e `cert-manager`), a demanda total subiria para ~`1.725m` de CPU, gerando **déficit de `-225m`** e impedindo o agendamento de pods.
 
 ---
 
@@ -156,9 +161,17 @@ Se o PostgreSQL executar queries complexas ou o MinIO realizar uploads concorren
 
 ### 5.2. Picos de Rollout / Deploy Concorrente
 
-O Kubernetes por padrão utiliza estratégia `RollingUpdate` em Deployments (criando novos pods antes de destruir os antigos). Como a margem de memória é de apenas 140 MiB, **qualquer rollout de produto falhará por falta de memória para agendar a nova réplica**.
+Nenhum Deployment de produto em `kubernetes/*/base/*/deployment.yaml` declara campo `strategy`, assumindo o padrão do Kubernetes: `RollingUpdate` com `maxSurge: 25%` e `maxUnavailable: 25%`. Em Deployments com `replicas: 1` (estado ativo de cada produto), o arredondamento do Kubernetes resulta em **`maxSurge = 1`** e **`maxUnavailable = 0`** — ou seja, durante uma atualização, o cluster tenta agendar **+1 pod temporário** com os mesmos requests antes de encerrar o pod antigo:
 
-* **Mitigação Obrigatória:** Adotar `strategy.type: Recreate` nos manifests dos produtos.
+* **Frontends (`apae`, `management-app`, `gestao-escolar-frontend`, `atendimento-app`, `site-comemorativo`):** exigem `+100m` CPU e `+128 MiB` RAM adicionais por rollout.
+* **APIs (`api`, `atendimento`):** exigem `+100m` CPU e `+256 MiB` RAM adicionais por rollout.
+* **Backend Java (`gestao-escolar-backend`):** exige `+250m` CPU e `+256 MiB` RAM adicionais por rollout.
+
+**Impacto conforme a folga disponível:**
+
+* No cenário com todos os 8 pods ativos e **requests atuais**, a folga na base efetiva do nó (`+25m` CPU / `+703 MiB` RAM) já não comporta o request de CPU (`100m` a `250m`) de **nenhum** pod extra, deixando o novo pod em `Pending` durante o `RollingUpdate`.
+* Mesmo após o ajuste de requests, rollouts **simultâneos** de múltiplos produtos podem esgotar a margem de RAM e CPU.
+* **Mitigação e custo operacional (`Recreate`):** A adoção de `strategy.type: Recreate` nos Deployments de réplica única (`replicas: 1`) evita a duplicação temporária de recursos ao encerrar o pod antigo antes de criar o novo. Em contrapartida, **impõe uma janela de indisponibilidade esperada** em cada deploy equivalente à soma do encerramento gracioso (*terminationGracePeriod*), eventual pull de imagem, inicialização do processo e aprovação da `readinessProbe` (alguns segundos em frontends Next.js/estáticos e dezenas de segundos em APIs JVM/Spring Boot).
 
 ### 5.3. Pico de Backup (#108)
 
@@ -168,11 +181,13 @@ A execução de dumps (`pg_dump`) combinada com a compressão e criptografia do 
 
 ## 6. Recomendações e Plano de Ajuste
 
-1. **Readequação dos Requests nos Manifests:**
-   * **Frontends Web:** Reduzir requests de CPU de 100m para 25m–50m e memória de 128 MiB para 64–96 MiB.
-   * **Backends APIs:** Reduzir requests de CPU de 100m/250m para 50m–100m.
-   * Com esses ajustes, a soma de requests cai para ~500m CPU e ~1.900 MiB RAM, garantindo uma folga de segurança de ~700 MiB (~27%) para picos.
+1. **Readequação dos Requests nos Manifests dos Produtos:**
+   * **5 Frontends Web** (`apae`, `management-app`, `gestao-escolar-frontend`, `atendimento-app`, `site-comemorativo`): reduzir de `100m / 128 MiB` para **`25m / 64 MiB`** (total de `125m` CPU e `320 MiB` RAM).
+   * **3 Backends / APIs** (`api`, `atendimento`, `gestao-escolar-backend`): reduzir requests de CPU de `100m / 100m / 250m` para **`50m / 50m / 100m`**, mantendo `256 MiB` de request de memória (total de `200m` CPU e `768 MiB` RAM).
+   * **Projeção consolidada após ajustes (8 pods de produtos = `325m` CPU / `1.088 MiB` RAM):**
+     * **Somado à plataforma efetiva observada no nó (`525m / 780 MiB`):** totaliza **`850m` CPU** e **`1.868 MiB` RAM** (deixando saldo de **`+650m` CPU** e **`+1.023 MiB` RAM**, ~35% de folga no `Allocatable` real de `1.500m / 2.891 MiB`).
+     * **Somado à plataforma com requests completos estimados (`~775m / 1.116 MiB`, tirando `nginx-gateway`, `local-path` e `cert-manager` de `BestEffort`):** totaliza **`1.100m` CPU** e **`2.204 MiB` RAM** (deixando saldo de **`+400m` CPU** e **`+687 MiB` RAM**, ~24% de folga).
 2. **Ativação Escalonada:**
-   * Não ativar todos os produtos de uma só vez. Iniciar com APAE Geral e Site Comemorativo, medindo o consumo antes de ativar Gestão Escolar e Atendimento.
+   * Não ativar todos os produtos de uma só vez. Iniciar com APAE Geral e Site Comemorativo, medindo o consumo real antes de ativar Gestão Escolar e Atendimento.
 3. **Plano de Contingência (Upgrade de VPS):**
-   * Caso a validação empírica confirme pressão de memória contínua com todos os produtos ligados, formalizar o pedido de ampliação da VPS para 4 vCPUs / 8 GB de RAM.
+   * Caso a validação empírica com produtos ativos confirme pressão de memória contínua ou inviabilize a inclusão da observabilidade da [#116](https://github.com/IFPBEsp/APAE-INFRA/issues/116), formalizar o pedido de ampliação da VPS para 4 vCPUs / 8 GB de RAM.
