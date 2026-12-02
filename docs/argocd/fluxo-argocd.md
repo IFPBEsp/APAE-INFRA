@@ -18,7 +18,7 @@ As alterações persistentes nos workloads são propostas e revisadas no APAE-IN
 | --- | --- | --- |
 | Terraform | Infraestrutura fundacional e recursos de VPS definidos para IaC | Instalação/objetos internos do ArgoCD |
 | Ansible | Instalação do k3s (issue #90); instalação, bootstrap, atualização e recuperação dos objetos de bootstrap do ArgoCD (issue #91) | Deployments, Services e Applications filhas atribuídos ao ArgoCD |
-| ArgoCD | Descoberta e reconciliação das Applications filhas; recursos Kubernetes declarados por elas | Release Helm do próprio ArgoCD, `project.yaml`, `project-infra.yaml` e `app-of-apps.yaml` |
+| ArgoCD | Descoberta e reconciliação das Applications filhas; recursos Kubernetes declarados por elas | Release Helm do próprio ArgoCD, `project.yaml`, `project-infra.yaml`, `project-gateway.yaml` e `app-of-apps.yaml` |
 | GitHub Actions | CI dos produtos, publicação no GHCR e automações de PRs GitOps | Aplicação direta de manifests no cluster |
 
 Nenhum recurso deve ter dois controladores concorrentes. Alterações em componentes administrados pelo Ansible exigem execução controlada do playbook; alterações em workloads administrados pelo ArgoCD devem passar pelo fluxo GitOps.
@@ -43,18 +43,18 @@ O ArgoCD faz reconciliação periódica e pode ser notificado por webhook, caso 
 
 | Ambiente | Branch GitOps de referência | Overlay Kustomize | Política esperada para workloads |
 | --- | --- | --- | --- |
-| Desenvolvimento | `main` | `dev` | Automática, conforme #92 |
-| Homologação | `main` | `hml` | Manual, conforme #106 |
+| Homologação | `main` | `dev` | Manual, conforme #106 |
 | Produção | `main` | `prod` | Manual, conforme #106 |
 
-A #92 contempla inicialmente os overlays `dev`; `hml` e `prod` e seu fluxo de promoção serão implementados nas issues correspondentes. A matriz acima é a **direção arquitetural**, não uma declaração de implantação concluída.
+A #106 utiliza `dev` para homologação e acrescenta `prod`. Os manifests começam com zero réplicas e exigem ativação e sincronização manuais. A automação executa pela branch padrão da INFRA, atualmente `dev`, enquanto os manifests e registros são lidos da `main`.
 
 ## AppProjects: governança e isolamento
 
 O bootstrap da #91 aplica dois projetos Kubernetes no namespace `argocd`:
 
 - **`apae`** (`argocd/project.yaml`): projeto das Applications dos produtos. Restringe os repositórios à origem APAE-INFRA e os destinos aos namespaces `apae-*`. As permissões definitivas dos produtos serão alinhadas à #92.
-- **`apae-infra`** (`argocd/project-infra.yaml`): projeto de infraestrutura ao qual pertence a Application raiz `apae-root`, inicialmente restrito à origem APAE-INFRA, ao namespace `argocd` e ao recurso `Application`. As respectivas issues devem ampliar suas permissões **explicitamente** para cada novo componente; não se deve conceder acesso global indiscriminado.
+- **`apae-infra`** (`argocd/project-infra.yaml`): projeto de infraestrutura ao qual pertence a Application raiz `apae-root`, restrito à origem APAE-INFRA, ao namespace `argocd` e ao recurso `Application`. Workloads de infraestrutura usam projetos separados para que suas permissões não se estendam ao namespace do ArgoCD.
+- **`apae-gateway`** (`argocd/project-gateway.yaml`): projeto das três Applications do Gateway, com as origens APAE-INFRA e NGINX, destino somente em `nginx-gateway` e tipos explícitos de recursos. Não permite `Application`.
 
 Os `AppProject`s limitam o que o ArgoCD pode reconciliar, mas **não substituem** o RBAC nativo do Kubernetes, as permissões de serviço ou os controles de acesso administrativo.
 
@@ -79,7 +79,7 @@ spec:
     warn: true
 ```
 
-A configuração concreta do projeto de infraestrutura encontra-se em `argocd/project-infra.yaml`. Qualquer ampliação deverá ser revisada e aplicada pelo Ansible.
+A configuração da raiz encontra-se em `argocd/project-infra.yaml`; a do Gateway, em `argocd/project-gateway.yaml`. Alterações de permissões devem ser revisadas e aplicadas pelo Ansible.
 
 ## Padrão adotado: App of Apps
 
@@ -98,7 +98,8 @@ Alterar a imagem ou o digest em um overlay, sem mudar as definições das filhas
 argocd/
 ├── app-of-apps.yaml       # Application raiz, gerenciada pelo Ansible
 ├── project.yaml           # AppProject dos produtos, gerenciado pelo Ansible
-├── project-infra.yaml     # AppProject de infraestrutura, gerenciado pelo Ansible
+├── project-infra.yaml     # AppProject da raiz, gerenciado pelo Ansible
+├── project-gateway.yaml   # AppProject do Gateway, gerenciado pelo Ansible
 ├── README.md
 └── apps/
     ├── dev/              # Applications de desenvolvimento, escopo da #92
@@ -106,11 +107,10 @@ argocd/
     │   ├── apae-atendimento-dev.yaml
     │   ├── gestao-escolar-dev.yaml
     │   └── site-comemorativo-dev.yaml
-    ├── hml/              # Futuro
-    └── prod/             # Futuro
+    └── prod/             # Promoção da #106
 ```
 
-A issue #92 define as Applications de desenvolvimento em `argocd/apps/dev/`. A #91 **não implanta os produtos nem cria seus overlays**. Os diretórios `apps/hml/` e `apps/prod/` representam a organização prevista para os ambientes futuros.
+A issue #92 define as Applications de desenvolvimento em `argocd/apps/dev/`. A #91 **não implanta os produtos nem cria seus overlays**. A #106 acrescenta as quatro Applications de produção em `apps/prod/`.
 
 As [evidências da validação da issue #92](validacao-applications-overlays.md) distinguem o
 teste temporário pelo commit do PR da sincronização definitiva pela `main`.
@@ -138,20 +138,17 @@ spec:
     server: https://kubernetes.default.svc
     namespace: argocd
   syncPolicy:
-    automated:
-      selfHeal: true
-      prune: true
     syncOptions:
       - CreateNamespace=false
 ```
 
-O filtro `include: 'apps/*/*.yaml'` permite descobrir as Applications de todos os ambientes sob `argocd/apps/`, incluindo `dev` da #92 e os futuros `hml` e `prod`. Os objetos de bootstrap administrados pelo Ansible (`app-of-apps.yaml`, `project.yaml` e `project-infra.yaml`) ficam na raiz de `argocd/` e não correspondem ao filtro. Os manifests de instalação Helm do próprio ArgoCD também devem permanecer **fora de qualquer Application** reconciliada pelo ArgoCD.
+O filtro `include: 'apps/*/*.yaml'` permite descobrir as Applications de todos os ambientes sob `argocd/apps/`, incluindo `dev` da #92 e `prod` da #106. Os objetos de bootstrap administrados pelo Ansible (`app-of-apps.yaml`, `project.yaml`, `project-infra.yaml` e `project-gateway.yaml`) ficam na raiz de `argocd/` e não correspondem ao filtro. Os manifests de instalação Helm do próprio ArgoCD também devem permanecer **fora de qualquer Application** reconciliada pelo ArgoCD.
 
-A raiz mantém as Applications filhas registradas, enquanto cada filha define seu namespace, revisão Git, overlay e política de sincronização: automática em `dev` e manual nos demais ambientes. As definições das filhas precisam estar na `main`, acompanhada pela raiz, mesmo quando seus workloads acompanham outra revisão. Enquanto não houver arquivos correspondentes ao filtro nessa revisão, a raiz não terá filhas a descobrir. A separação lógica por namespace não substitui RBAC e políticas de rede.
+A raiz mantém as Applications filhas registradas, enquanto cada filha define seu namespace, revisão Git, overlay e política de sincronização: manual em homologação (`dev`) e produção (`prod`). As definições das filhas precisam estar na `main`, acompanhada pela raiz, mesmo quando seus workloads acompanham outra revisão. Enquanto não houver arquivos correspondentes ao filtro nessa revisão, a raiz não terá filhas a descobrir. A separação lógica por namespace não substitui RBAC e políticas de rede.
 
 **Atenção antes de aplicar o filtro em uma raiz já ativa:** com `prune: true`, Applications filhas anteriormente gerenciadas pela raiz e agora excluídas podem ser removidas da reconciliação. É necessário inspecionar os recursos atualmente gerenciados e validar o efeito da mudança antes de sincronizar.
 
-### Exemplo de Application filha de produção (futuro)
+### Application filha de produção
 
 ```yaml
 apiVersion: argoproj.io/v1alpha1
@@ -196,7 +193,8 @@ kubernetes/
     └── overlays/
         └── dev/
 
-# Os overlays hml/ e prod/ de cada produto serão adicionados futuramente.
+# Cada um dos quatro produtos também possui overlays/prod/ na #106.
+# Gestão Escolar utiliza kubernetes/gestao-escolar/.
 ```
 
 O overlay define características específicas do ambiente, como namespace, réplicas, referências de imagem por digest e configurações não sensíveis. Secrets serão tratados pela estratégia definida na [#93](https://github.com/IFPBEsp/APAE-INFRA/issues/93).
@@ -207,9 +205,8 @@ Não é necessário duplicar todos os manifests base entre ambientes. Cada Appli
 
 | Recurso/ambiente | Política | Justificativa |
 | --- | --- | --- |
-| Application raiz (`apae-root`) | Automática, com `selfHeal` e `prune` | Mantém as **definições** das Applications filhas; exige revisão do conjunto descoberto antes de habilitar o fluxo |
-| Applications filhas de desenvolvimento | Automática, conforme #92 | Agilidade no ambiente de desenvolvimento |
-| Applications filhas de homologação | Manual, conforme #106 | Aprovação e validação antes da promoção |
+| Application raiz (`apae-root`) | Manual | Mantém as **definições** das Applications filhas; exige revisão do conjunto descoberto antes de habilitar o fluxo |
+| Applications filhas de homologação (`dev`) | Manual, conforme #106 | Aprovação e validação antes da promoção |
 | Applications filhas de produção | Manual, conforme #106 | Revisão humana obrigatória antes do deploy |
 
 `prune` automático na raiz pode **remover uma Application filha** quando seu manifesto sair do Git ou deixar de corresponder ao filtro de descoberta. Isso pode ter efeitos nos workloads dependendo das finalizers e configurações de deleção. Exclusões de filhas devem ser revisadas como mudanças potencialmente destrutivas.
@@ -285,3 +282,5 @@ A instalação desses componentes depende das respectivas issues e de permissõe
 - [Documentação oficial — App of Apps](https://argo-cd.readthedocs.io/en/stable/operator-manual/cluster-bootstrapping/)
 - [Diagrama do Fluxo do ArgoCD (SVG)](../diagramas/fluxo-argocd.svg)
 - [Diagrama editável no Excalidraw](../diagramas/fluxo-argocd.excalidraw)
+
+O procedimento de aprovação, promoção e rollback está em [Releases GitOps](../workflows/releases-gitops.md).
