@@ -65,12 +65,19 @@ O job de publicação do produto concede `contents: read`, `packages: write`,
    um workflow de testes separado não cria essa dependência.
 2. Publicar a partir da `main`, chamando o reutilizável em `@main`. Remover referências à branch de desenvolvimento
    da #106. Conciliar os PRs antigos que apenas trocam `@dev` por `@main`.
-3. Build e Trivy precisam terminar antes das tags finais. A assinatura Cosign
-   e a proveniência SLSA são verificadas antes da promoção das tags.
+3. Build e Trivy precisam terminar antes das tags finais. O publisher verifica
+   a assinatura Cosign e as atestações de proveniência SLSA e SBOM SPDX 2.3.
+   As publicações da mesma imagem no repositório de origem são serializadas.
+   Antes de publicar, o workflow consulta a tag `sha-<7>` no GHCR. Se ela já
+   aponta para o mesmo digest, a tag é preservada. Se aponta para outro digest
+   ou a consulta falha, a publicação das tags finais é bloqueada.
 4. O caller notifica somente após todas as imagens da versão serem publicadas.
    Frontend e backend devem usar o mesmo commit, execução e tentativa.
-5. O receptor confere tag/digest no GHCR, proveniência SLSA autenticada,
-   repositório, commit da `main`, workflow autorizado e assinatura Cosign.
+5. Para cada digest, o receptor confere a tag no GHCR, as atestações de
+   proveniência SLSA e SBOM SPDX 2.3, e a assinatura Cosign. A verificação do
+   SBOM exige o repositório e commit da `main` do produto e o reutilizável da
+   INFRA em `refs/heads/main`. O resumo da execução registra o digest de cada
+   SBOM verificado. O PR de homologação referencia essa execução.
    A identidade Cosign é a do reutilizável da INFRA, exclusivamente em
    `refs/heads/main`; o repositório, ref e commit do produto também são obrigatórios.
 6. O PR inclui o overlay de homologação e

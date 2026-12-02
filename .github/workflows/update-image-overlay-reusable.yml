@@ -202,7 +202,7 @@ jobs:
           set -euo pipefail
           python3 scripts/ci/verify_ghcr_image.py
 
-      - name: Authenticate to GHCR for provenance verification
+      - name: Authenticate to GHCR for attestation verification
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
@@ -247,6 +247,25 @@ jobs:
           echo "workflow_run=${invocation%/attempts/*}" >> "$GITHUB_OUTPUT"
 
           echo "Proveniência autenticada com sucesso."
+
+      - name: Verify published SBOM attestation
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_REPOSITORY: ${{ inputs.source-repository }}
+          SOURCE_COMMIT: ${{ inputs.source-commit }}
+          IMAGE: ${{ inputs.image }}
+          IMAGE_DIGEST: ${{ inputs.image-digest }}
+        run: |
+          set -euo pipefail
+          gh attestation verify "oci://${IMAGE}@${IMAGE_DIGEST}" \
+            --bundle-from-oci \
+            --repo "$SOURCE_REPOSITORY" \
+            --cert-identity 'https://github.com/IFPBEsp/APAE-INFRA/.github/workflows/docker-build-publish-image.yml@refs/heads/main' \
+            --source-ref 'refs/heads/main' \
+            --source-digest "$SOURCE_COMMIT" \
+            --predicate-type 'https://spdx.dev/Document/v2.3'
+          echo "- SBOM SPDX 2.3 verificado para \`${IMAGE}@${IMAGE_DIGEST}\`." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install Cosign
         uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
@@ -511,7 +530,7 @@ jobs:
             - Registro candidato: `${{ steps.image-update.outputs.candidate }}`
             - Execução: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
-            A tag e seu digest foram verificados no GHCR; a atestação de proveniência também foi validada.
+            A tag e o digest foram verificados no GHCR. As atestações de proveniência e SBOM SPDX 2.3 foram validadas.
             O overlay foi renderizado com Kustomize e a referência resultante foi verificada.
             Requer revisão e merge humanos. O sync no ArgoCD permanece manual.
 
@@ -720,6 +739,27 @@ jobs:
             fi
           done
 
+      - name: Verify both SBOM attestations
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_REPOSITORY: ${{ inputs.source-repository }}
+          SOURCE_COMMIT: ${{ inputs.source-commit }}
+        run: |
+          set -euo pipefail
+          for component in backend frontend; do
+            image="$(jq -er --arg component "$component" '.images[$component].image' "$RUNNER_TEMP/verified-release-input.json")"
+            digest="$(jq -er --arg component "$component" '.images[$component].digest' "$RUNNER_TEMP/verified-release-input.json")"
+            gh attestation verify "oci://${image}@${digest}" \
+              --bundle-from-oci \
+              --repo "$SOURCE_REPOSITORY" \
+              --cert-identity 'https://github.com/IFPBEsp/APAE-INFRA/.github/workflows/docker-build-publish-image.yml@refs/heads/main' \
+              --source-ref 'refs/heads/main' \
+              --source-digest "$SOURCE_COMMIT" \
+              --predicate-type 'https://spdx.dev/Document/v2.3'
+            echo "- SBOM SPDX 2.3 verificado para \`${image}@${digest}\`." >> "$GITHUB_STEP_SUMMARY"
+          done
+
       - name: Install Cosign
         uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
 
@@ -919,8 +959,8 @@ jobs:
             - Repositorio de origem: `${{ inputs.source-repository }}`
             - Commit: `${{ inputs.source-commit }}`
             - Registro candidato: `${{ steps.release-update.outputs.candidate }}`
-            - Backend: digest verificado no GHCR e por atestacao
-            - Frontend: digest verificado no GHCR e por atestacao
+            - Backend: digest verificado no GHCR, com atestacoes de proveniencia e SBOM SPDX 2.3
+            - Frontend: digest verificado no GHCR, com atestacoes de proveniencia e SBOM SPDX 2.3
             - Workflow receptor: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
             **Nao representa aprovacao de homologacao e nao autoriza promocao a producao.**
