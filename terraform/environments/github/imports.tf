@@ -1,3 +1,11 @@
+# Imports declarativos (Terraform >= 1.5) dos recursos já existentes no GitHub.
+# Endereços usam module.apae_infra (nome do módulo em main.tf).
+# IDs: labels/branch protection = "REPO:nome"; environments = "REPO:nome";
+# deployment policies = "REPO:environment:branch" (ou ID numérico da API).
+
+# ---------------------------------------------------------------------------
+# Labels
+# ---------------------------------------------------------------------------
 import {
   to = module.apae_infra.github_issue_label.labels["1"]
   id = "APAE-INFRA:1"
@@ -53,7 +61,68 @@ import {
   id = "APAE-INFRA:ci"
 }
 
+# ---------------------------------------------------------------------------
+# Branch protection
+# ---------------------------------------------------------------------------
+# dev: já existente (Commitlint obrigatório). main NÃO é importada —
+# ainda não existe no GitHub e será criada no apply.
 import {
   to = module.apae_infra.github_branch_protection.protection["dev"]
   id = "APAE-INFRA:dev"
+}
+
+# ---------------------------------------------------------------------------
+# Environments (existentes na API — não apagar configurações manuais)
+# ---------------------------------------------------------------------------
+import {
+  to = module.apae_infra.github_repository_environment.environments["terraform-plan"]
+  id = "APAE-INFRA:terraform-plan"
+}
+
+import {
+  to = module.apae_infra.github_repository_environment.environments["terraform-apply"]
+  id = "APAE-INFRA:terraform-apply"
+}
+
+import {
+  to = module.apae_infra.github_repository_environment.environments["release-approval"]
+  id = "APAE-INFRA:release-approval"
+}
+
+import {
+  to = module.apae_infra.github_repository_environment.environments["production-promotion"]
+  id = "APAE-INFRA:production-promotion"
+}
+
+import {
+  to = module.apae_infra.github_repository_environment.environments["gitops-image-updater"]
+  id = "APAE-INFRA:gitops-image-updater"
+}
+
+# production (ansible-apply #110) ainda não existe no GitHub:
+# não há import; o apply a cria com as regras de main.tf.
+
+# ---------------------------------------------------------------------------
+# Deployment branch policies (custom branch policies)
+# ---------------------------------------------------------------------------
+# Se o plan reclamar de ID, use o ID numérico da API:
+#   gh api repos/IFPBEsp/APAE-INFRA/environments/<env>/deployment-branch-policies
+import {
+  to = module.apae_infra.github_repository_environment_deployment_policy.branches["terraform-apply:main"]
+  id = "APAE-INFRA:terraform-apply:main"
+}
+
+import {
+  to = module.apae_infra.github_repository_environment_deployment_policy.branches["release-approval:dev"]
+  id = "APAE-INFRA:release-approval:dev"
+}
+
+import {
+  to = module.apae_infra.github_repository_environment_deployment_policy.branches["production-promotion:dev"]
+  id = "APAE-INFRA:production-promotion:dev"
+}
+
+import {
+  to = module.apae_infra.github_repository_environment_deployment_policy.branches["gitops-image-updater:dev"]
+  id = "APAE-INFRA:gitops-image-updater:dev"
 }
