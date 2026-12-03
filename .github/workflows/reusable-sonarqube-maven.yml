@@ -1,0 +1,74 @@
+name: SonarQube Analysis - Maven
+
+on:
+  workflow_call:
+    inputs:
+      project-key:
+        description: 'Chave do projeto no SonarQube / SonarCloud'
+        required: true
+        type: string
+      working-directory:
+        description: 'Diretório raiz do projeto Maven'
+        required: false
+        default: '.'
+        type: string
+      java-version:
+        description: 'Versão do JDK'
+        required: false
+        default: '21'
+        type: string
+      sonar-host-url:
+        description: 'URL do servidor SonarQube'
+        required: true
+        type: string
+    secrets:
+      SONAR_TOKEN:
+        description: 'Token de autenticação no SonarQube'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  sonar-maven:
+    name: SonarQube Analysis (Maven)
+    runs-on: [self-hosted, linux, x64, sonar-private]
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up JDK ${{ inputs.java-version }}
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: 'temurin'
+          java-version: ${{ inputs.java-version }}
+          cache: 'maven'
+
+      - name: Cache Sonar packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.sonar/cache
+          key: ${{ runner.os }}-sonar
+          restore-keys: ${{ runner.os }}-sonar
+
+      - name: Build and Analyze with Sonar
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ inputs.sonar-host-url }}
+          SONAR_PROJECT_KEY: ${{ inputs.project-key }}
+        run: |
+          set -euo pipefail
+          MVN_CMD="mvn"
+          if [ -x "./mvnw" ]; then
+            MVN_CMD="./mvnw"
+          fi
+          "$MVN_CMD" clean verify sonar:sonar \
+            -Dsonar.projectKey="${SONAR_PROJECT_KEY}" \
+            -Dsonar.host.url="${SONAR_HOST_URL}" \
+            -Dsonar.qualitygate.wait=true
