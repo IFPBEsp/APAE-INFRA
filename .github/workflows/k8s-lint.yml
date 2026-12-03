@@ -14,12 +14,28 @@ permissions:
 jobs:
   kubernetes:
     name: Lint Kubernetes manifests
-    uses: ./.github/workflows/k8s-lint-reusable.yml
+    uses: $/.github/workflows/k8s-lint-reusable.yml
     with:
       manifests-path: "kubernetes"
+      kustomize-paths: |
+        kubernetes/apae-atendimento/base
+        kubernetes/apae-geral/base
+        kubernetes/gestao-escolar/base
+        kubernetes/site-comemorativo/base
+        kubernetes/apae-atendimento/overlays/dev
+        kubernetes/apae-geral/overlays/dev
+        kubernetes/gestao-escolar/overlays/dev
+        kubernetes/site-comemorativo/overlays/dev
+        kubernetes/apae-atendimento/overlays/prod
+        kubernetes/apae-geral/overlays/prod
+        kubernetes/gestao-escolar/overlays/prod
+        kubernetes/site-comemorativo/overlays/prod
+        kubernetes/infra
+        kubernetes/infra/nginx-gateway-tls/staging
+        kubernetes/infra/nginx-gateway-tls/production
 
   argocd:
     name: Lint Argo CD manifests
-    uses: ./.github/workflows/k8s-lint-reusable.yml
+    uses: $/.github/workflows/k8s-lint-reusable.yml
     with:
       manifests-path: "argocd"

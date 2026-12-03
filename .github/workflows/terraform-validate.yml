@@ -1,0 +1,487 @@
+name: Terraform PR Validation
+
+# Não use `paths` neste gatilho. Com o filtro, o workflow nem é criado nos PRs
+# que não mexem em Terraform e os checks obrigatórios (TFLint e Trivy config)
+# ficam pendentes, travando o merge. A seleção de caminhos é feita no job
+# `changes`: os demais jobs são pulados, o que o GitHub conta como sucesso.
+on:
+  pull_request:
+    branches:
+      - dev
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  TF_VERSION: "1.13.5"
+  TFLINT_VERSION: "v0.64.0"
+
+jobs:
+  changes:
+    name: Detect Terraform Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    outputs:
+      terraform: ${{ steps.filter.outputs.terraform }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect relevant changes
+        id: filter
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
+
+          # Mesmos caminhos que antes ficavam no filtro `paths` do gatilho.
+          # O grep lê de uma variável (e não de um pipe) para o `pipefail`
+          # não tratar a saída antecipada do `grep -q` como erro.
+          if grep -Eq '^(terraform/|\.tflint\.hcl$|\.trivyignore$|\.github/workflows/terraform-validate\.yml$)' <<< "$changed"; then
+            echo "terraform=true" >> "$GITHUB_OUTPUT"
+            echo "O PR altera arquivos relacionados ao Terraform."
+          else
+            echo "terraform=false" >> "$GITHUB_OUTPUT"
+            echo "O PR não altera arquivos relacionados ao Terraform. Os checks serão pulados."
+          fi
+
+
+  fmt:
+    name: Terraform Format
+    needs: changes
+
+    # Roda também se o `changes` falhar (a saída vem vazia): na dúvida, valida.
+    if: ${{ !cancelled() && needs.changes.outputs.terraform != 'false' }}
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Check formatting
+        run: terraform fmt -check -recursive -diff terraform
+
+
+  tflint:
+    name: TFLint
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.terraform != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup TFLint
+        uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+
+      - name: Init TFLint plugins
+        env:
+          # Evita o limite de requisições da API do GitHub ao baixar os plugins.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: tflint --init --config "$GITHUB_WORKSPACE/.tflint.hcl"
+
+      - name: Run TFLint
+        id: tflint
+        working-directory: terraform
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Com --recursive o caminho do arquivo de config precisa ser absoluto.
+          tflint \
+            --recursive \
+            --config "$GITHUB_WORKSPACE/.tflint.hcl" \
+            --format compact \
+            --no-color \
+            2>&1 | tee "$RUNNER_TEMP/tflint.txt"
+
+      - name: Publish TFLint summary
+        if: always()
+        shell: bash
+        env:
+          TFLINT_OUTCOME: ${{ steps.tflint.outcome }}
+        run: |
+          set -euo pipefail
+
+          {
+            echo "## TFLint"
+            echo
+
+            if [ "$TFLINT_OUTCOME" = "success" ]; then
+              echo "Nenhum problema encontrado."
+            elif [ -s "$RUNNER_TEMP/tflint.txt" ]; then
+              echo '```text'
+              cat "$RUNNER_TEMP/tflint.txt"
+              echo '```'
+            else
+              echo "O TFLint não gerou saída. Consulte os logs do job."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+
+  trivy:
+    name: Trivy config
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.terraform != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Run Trivy config scan
+        id: trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: config
+          scan-ref: terraform
+          # Só HIGH e CRITICAL bloqueiam o PR.
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          trivyignores: .trivyignore
+          format: table
+          output: trivy-report.txt
+          hide-progress: true
+
+      - name: Publish Trivy summary
+        if: always()
+        shell: bash
+        env:
+          TRIVY_OUTCOME: ${{ steps.trivy.outcome }}
+        run: |
+          set -euo pipefail
+
+          {
+            echo "## Trivy config"
+            echo
+
+            if [ "$TRIVY_OUTCOME" = "success" ]; then
+              echo "Nenhum finding HIGH ou CRITICAL."
+            elif [ -s trivy-report.txt ]; then
+              echo '```text'
+              cat trivy-report.txt
+              echo '```'
+            else
+              echo "O Trivy não gerou relatório. Consulte os logs do job."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+
+  discover:
+    name: Discover Terraform Environments
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.terraform != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    outputs:
+      environments: ${{ steps.discover.outputs.environments }}
+      has-environments: ${{ steps.discover.outputs.has-environments }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Discover root modules
+        id: discover
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          environments="$(
+            find terraform/environments \
+              -mindepth 1 \
+              -maxdepth 1 \
+              -type d \
+              -print0 |
+            while IFS= read -r -d '' dir; do
+              if find "$dir" \
+                -maxdepth 1 \
+                -type f \
+                -name '*.tf' \
+                -print \
+                -quit | grep -q .; then
+                basename "$dir"
+              fi
+            done |
+            sort |
+            jq -R -s -c 'split("\n") | map(select(length > 0))'
+          )"
+
+          echo "environments=$environments" >> "$GITHUB_OUTPUT"
+
+          if [ "$environments" = "[]" ]; then
+            echo "has-environments=false" >> "$GITHUB_OUTPUT"
+            echo "No Terraform root modules found in terraform/environments/."
+          else
+            echo "has-environments=true" >> "$GITHUB_OUTPUT"
+            echo "Terraform environments found: $environments"
+          fi
+
+
+  validate-plan:
+    name: Terraform ${{ matrix.environment }}
+
+    needs:
+      - fmt
+      - discover
+
+    if: |
+      needs.fmt.result == 'success' &&
+      needs.discover.result == 'success' &&
+      needs.discover.outputs.has-environments == 'true' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Required reviewers, self-review prevention and admin bypass are configured
+    # in repository Settings > Environments > terraform-plan, outside this YAML.
+    environment: terraform-plan
+
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: ${{ fromJson(needs.discover.outputs.environments) }}
+
+    defaults:
+      run:
+        working-directory: terraform/environments/${{ matrix.environment }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Terraform Init for validation
+        id: init-validate
+        run: terraform init -backend=false -input=false
+
+      - name: Terraform Validate
+        id: validate
+        run: terraform validate -no-color
+
+      - name: Terraform Init for plan
+        id: init-plan
+        env:
+          TF_TOKEN_app_terraform_io: ${{ secrets.TF_TOKEN_app_terraform_io }}
+        run: terraform init -input=false
+
+      - name: Terraform Plan
+        id: plan
+        continue-on-error: true
+        shell: bash
+        env:
+          TF_TOKEN_app_terraform_io: ${{ secrets.TF_TOKEN_app_terraform_io }}
+        run: |
+          set -euo pipefail
+
+          terraform plan \
+            -input=false \
+            -no-color \
+            -lock-timeout=5m \
+            2>&1 | tee "$RUNNER_TEMP/plan.txt"
+
+      - name: Build PR comment
+        if: always()
+        shell: bash
+        env:
+          ENVIRONMENT: ${{ matrix.environment }}
+        run: |
+          set -euo pipefail
+
+          COMMENT="$RUNNER_TEMP/terraform-comment-${ENVIRONMENT}.md"
+          PLAN="$RUNNER_TEMP/plan.txt"
+          MAX_PLAN_SIZE=18000
+
+          {
+            echo "## Terraform Plan — \`${ENVIRONMENT}\`"
+            echo
+            echo "| Etapa | Resultado |"
+            echo "|---|---|"
+            echo "| Init (validate) | \`${{ steps.init-validate.outcome }}\` |"
+            echo "| Validate | \`${{ steps.validate.outcome }}\` |"
+            echo "| Init (plan) | \`${{ steps.init-plan.outcome }}\` |"
+            echo "| Plan | \`${{ steps.plan.outcome }}\` |"
+            echo
+
+            if [ -f "$PLAN" ]; then
+              echo "<details>"
+              echo "<summary>Exibir terraform plan</summary>"
+              echo
+              echo '```terraform'
+
+              # Evita publicar UTF-8 inválido caso head corte um caractere multibyte.
+              head -c "$MAX_PLAN_SIZE" "$PLAN" \
+                | { iconv -f utf-8 -t utf-8 -c 2>/dev/null || true; }
+              echo
+              echo '```'
+
+              if [ "$(wc -c < "$PLAN")" -gt "$MAX_PLAN_SIZE" ]; then
+                echo
+                echo "> Plan truncado. Consulte os logs do workflow para visualizar a saída completa."
+              fi
+
+              echo "</details>"
+            else
+              echo "> O Terraform Plan não produziu saída."
+            fi
+          } > "$COMMENT"
+
+      - name: Upload PR comment artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: terraform-comment-${{ matrix.environment }}
+          path: ${{ runner.temp }}/terraform-comment-${{ matrix.environment }}.md
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Fail when Terraform Plan failed
+        if: steps.plan.outcome == 'failure'
+        run: exit 1
+
+
+  comment:
+    name: Publish Terraform Plan
+
+    needs:
+      - discover
+      - validate-plan
+
+    if: |
+      always() &&
+      needs.discover.result == 'success' &&
+      needs.discover.outputs.has-environments == 'true' &&
+      (needs.validate-plan.result == 'success' ||
+       needs.validate-plan.result == 'failure')
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Download Terraform comments
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: terraform-comment-*
+          path: terraform-comments
+          merge-multiple: true
+
+      - name: Publish PR comment
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            const fs = require("fs");
+            const path = require("path");
+
+            const marker = "<!-- terraform-plan-comment -->";
+            const directory = "terraform-comments";
+
+            if (!fs.existsSync(directory)) {
+              core.warning("No Terraform comment artifacts were found.");
+              return;
+            }
+
+            const files = fs
+              .readdirSync(directory)
+              .filter(file => file.endsWith(".md"))
+              .sort();
+
+            if (files.length === 0) {
+              core.warning("No Terraform comment files were found.");
+              return;
+            }
+
+            const sections = files.map(file =>
+              fs.readFileSync(path.join(directory, file), "utf8")
+            );
+
+            const body = [
+              marker,
+              "# Terraform PR Validation",
+              "",
+              ...sections
+            ].join("\n");
+
+            const comments = await github.paginate(
+              github.rest.issues.listComments,
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                per_page: 100
+              }
+            );
+
+            const previous = comments.find(
+              comment =>
+                comment.user?.type === "Bot" &&
+                comment.body?.includes(marker)
+            );
+
+            if (previous) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: previous.id,
+                body
+              });
+
+              core.info(`Updated Terraform comment ${previous.id}.`);
+            } else {
+              const { data: created } =
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: context.issue.number,
+                  body
+                });
+
+              core.info(`Created Terraform comment ${created.id}.`);
+            }
