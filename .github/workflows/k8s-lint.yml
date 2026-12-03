@@ -14,7 +14,7 @@ permissions:
 jobs:
   kubernetes:
     name: Lint Kubernetes manifests
-    uses: ./.github/workflows/k8s-lint-reusable.yml
+    uses: $/.github/workflows/k8s-lint-reusable.yml
     with:
       manifests-path: "kubernetes"
       ignore-missing-schemas: true
@@ -27,11 +27,17 @@ jobs:
         kubernetes/apae-geral/overlays/dev
         kubernetes/gestao-escolar/overlays/dev
         kubernetes/site-comemorativo/overlays/dev
+        kubernetes/apae-atendimento/overlays/prod
+        kubernetes/apae-geral/overlays/prod
+        kubernetes/gestao-escolar/overlays/prod
+        kubernetes/site-comemorativo/overlays/prod
         kubernetes/infra
+        kubernetes/infra/nginx-gateway-tls/staging
+        kubernetes/infra/nginx-gateway-tls/production
         kubernetes/sealed-secrets/base
 
   argocd:
     name: Lint Argo CD manifests
-    uses: ./.github/workflows/k8s-lint-reusable.yml
+    uses: $/.github/workflows/k8s-lint-reusable.yml
     with:
       manifests-path: "argocd"
