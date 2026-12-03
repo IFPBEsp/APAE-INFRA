@@ -145,7 +145,7 @@ jobs:
               # após o merge derrubam a correspondência e a branch segue para a
               # regra de inatividade normal.
               if ! MERGED_INFO=$(gh api graphql \
-                -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){mergeCommit{oid} commits(last:1){nodes{commit{oid}}}}}}' \
+                -f query="query(\$owner:String!,\$name:String!,\$number:Int!){repository(owner:\$owner,name:\$name){pullRequest(number:\$number){mergeCommit{oid} commits(last:1){nodes{commit{oid}}}}}}" \
                 -F owner="${REPO%%/*}" -F name="${REPO#*/}" -F number="$MERGED_NUMBER" \
                 --jq '.data.repository.pullRequest | [(.mergeCommit.oid // ""), (.commits.nodes[0].commit.oid // "")] | @tsv'); then
                 fail_branch "$BRANCH" "Falha ao consultar o commit mergeado do PR" "$SHA"
