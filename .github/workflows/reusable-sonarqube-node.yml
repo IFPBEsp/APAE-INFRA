@@ -38,37 +38,47 @@ jobs:
   sonar-node:
     name: SonarQube Analysis (Node)
     runs-on: [self-hosted, linux, x64, sonar-private]
+    timeout-minutes: 20
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Node.js ${{ inputs.node-version }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ inputs.node-version }}
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
-        if: hashFiles(format('{0}/**/pnpm-lock.yaml', inputs.working-directory)) != ''
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        if: hashFiles(format('{0}/pnpm-lock.yaml', inputs.working-directory)) != ''
         with:
           version: latest
 
       - name: Install dependencies (pnpm)
-        if: hashFiles(format('{0}/**/pnpm-lock.yaml', inputs.working-directory)) != ''
-        working-directory: ${{ inputs.working-directory }}
-        run: pnpm install --frozen-lockfile --dangerously-allow-all-builds
-
-      - name: Install dependencies (npm)
-        if: hashFiles(format('{0}/**/pnpm-lock.yaml', inputs.working-directory)) == ''
-        working-directory: ${{ inputs.working-directory }}
-        run: npm ci
-
-      - name: Run tests with coverage (pnpm)
-        if: inputs.run-tests && hashFiles(format('{0}/**/pnpm-lock.yaml', inputs.working-directory)) != ''
+        if: hashFiles(format('{0}/pnpm-lock.yaml', inputs.working-directory)) != ''
+        shell: bash
         working-directory: ${{ inputs.working-directory }}
         run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile --dangerously-allow-all-builds
+
+      - name: Install dependencies (npm)
+        if: hashFiles(format('{0}/pnpm-lock.yaml', inputs.working-directory)) == ''
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        run: |
+          set -euo pipefail
+          npm ci
+
+      - name: Run tests with coverage (pnpm)
+        if: inputs.run-tests && hashFiles(format('{0}/pnpm-lock.yaml', inputs.working-directory)) != ''
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        run: |
+          set -euo pipefail
           if pnpm run | grep -qE '^[[:space:]]*test'; then
             pnpm run test -- --coverage
           else
@@ -76,9 +86,11 @@ jobs:
           fi
 
       - name: Run tests with coverage (npm)
-        if: inputs.run-tests && hashFiles(format('{0}/**/pnpm-lock.yaml', inputs.working-directory)) == ''
+        if: inputs.run-tests && hashFiles(format('{0}/pnpm-lock.yaml', inputs.working-directory)) == ''
+        shell: bash
         working-directory: ${{ inputs.working-directory }}
         run: |
+          set -euo pipefail
           if npm pkg get scripts.test | grep -qv '{}'; then
             npm run test -- --coverage
           else
@@ -88,7 +100,6 @@ jobs:
       - name: SonarQube Scan
         uses: SonarSource/sonarqube-scan-action@v5
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: ${{ inputs.sonar-host-url }}
         with:

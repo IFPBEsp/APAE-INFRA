@@ -13,17 +13,9 @@ Ambos os workflows realizam a verificação obrigatória de **Quality Gate**, fa
 
 ---
 
-## Modelos de Hospedagem Suportados
+## Arquitetura de Execução (SonarQube Server + Self-Hosted Runner)
 
-Os workflows são agnósticos e suportam dois modelos de hospedagem:
-
-1. **SonarQube Cloud (SaaS)**:
-   - Host padrão: `https://sonarcloud.io`
-   - Requer `organization` e `project-key`.
-2. **SonarQube Server (Self-hosted)**:
-   - Instância interna (ex: laboratório IDE.IA ou VM externa).
-   - Não requer o parâmetro `organization`.
-   - Pode ser configurado informando `sonar-host-url` ou definindo a secret `SONAR_HOST_URL` no repositório.
+Os workflows executam em **runners self-hosted** com as labels `[self-hosted, linux, x64, sonar-private]`, permitindo acesso direto à instância privada do **SonarQube Server** na rede interna (via VPN/Pritunl), sem expor o servidor na internet pública.
 
 ---
 
@@ -33,18 +25,16 @@ Os workflows são agnósticos e suportam dois modelos de hospedagem:
 
 | Input | Descrição | Obrigatório | Padrão |
 | --- | --- | --- | --- |
-| `project-key` | Chave única do projeto no SonarQube / SonarCloud | Sim | - |
-| `organization` | Identificador da organização (obrigatório no SonarQube Cloud) | Não | `""` |
+| `project-key` | Chave única do projeto no SonarQube | Sim | - |
+| `sonar-host-url` | URL do servidor SonarQube (ex: `${{ vars.SONAR_HOST_URL }}`) | Sim | - |
 | `working-directory` | Caminho do subdiretório onde está localizado o `pom.xml` | Não | `.` |
 | `java-version` | Versão do JDK utilizada para build e scan | Não | `21` |
-| `sonar-host-url` | URL do servidor SonarQube / SonarCloud | Não | `https://sonarcloud.io` |
 
 ### Secrets
 
 | Secret | Descrição | Obrigatório |
 | --- | --- | --- |
-| `SONAR_TOKEN` | Token de autenticação gerado no SonarQube / SonarCloud | Sim |
-| `SONAR_HOST_URL` | URL do servidor SonarQube (se definida globalmente via secrets) | Não |
+| `SONAR_TOKEN` | Token de autenticação gerado no SonarQube Server | Sim |
 
 ---
 
@@ -54,32 +44,30 @@ Os workflows são agnósticos e suportam dois modelos de hospedagem:
 
 | Input | Descrição | Obrigatório | Padrão |
 | --- | --- | --- | --- |
-| `project-key` | Chave única do projeto no SonarQube / SonarCloud | Sim | - |
-| `organization` | Identificador da organização (obrigatório no SonarQube Cloud) | Não | `""` |
+| `project-key` | Chave única do projeto no SonarQube | Sim | - |
+| `sonar-host-url` | URL do servidor SonarQube (ex: `${{ vars.SONAR_HOST_URL }}`) | Sim | - |
 | `working-directory` | Caminho do subdiretório onde está o `package.json` | Não | `.` |
 | `node-version` | Versão do Node.js | Não | `22` |
-| `sonar-host-url` | URL do servidor SonarQube / SonarCloud | Não | `https://sonarcloud.io` |
 | `run-tests` | Executa suíte de testes com cobertura (`--coverage`) antes do scan | Não | `true` |
 
 ### Secrets
 
 | Secret | Descrição | Obrigatório |
 | --- | --- | --- |
-| `SONAR_TOKEN` | Token de autenticação gerado no SonarQube / SonarCloud | Sim |
-| `SONAR_HOST_URL` | URL do servidor SonarQube (se definida globalmente via secrets) | Não |
+| `SONAR_TOKEN` | Token de autenticação gerado no SonarQube Server | Sim |
 
 ---
 
 ## Exemplos de Uso nos Repositórios de Produto
 
-Cada repositório chamador ("caller") precisa apenas de um arquivo enxuto em `.github/workflows/`, referenciando o workflow reutilizável correspondente.
+Cada repositório chamador ("caller") precisa apenas de um arquivo enxuto em `.github/workflows/sonar.yml`, referenciando o workflow reutilizável correspondente e utilizando a variável `vars.SONAR_HOST_URL` (ou o valor direto) e o secret `secrets.SONAR_TOKEN`.
 
 ### 1. Repositório `IFPBEsp/APAE` (Monorepo com Backend Java e Frontend React)
 
 Arquivo `.github/workflows/sonar.yml` no repositório `APAE`:
 
 ```yaml
-name: Code Quality Scan
+name: SonarQube Analysis
 
 on:
   push:
@@ -93,22 +81,22 @@ permissions:
 jobs:
   sonar-backend:
     name: Backend Analysis
-    uses: IFPBEsp/APAE-INFRA/.github/workflows/reusable-sonarqube-maven.yml@main
+    uses: IFPBEsp/APAE-INFRA/.github/workflows/reusable-sonarqube-maven.yml@dev
     with:
-      project-key: "ifpbesp_apae-backend"
-      organization: "ifpbesp"
-      working-directory: "backend"
+      project-key: "apae-geral-backend"
+      sonar-host-url: ${{ vars.SONAR_HOST_URL }}
+      working-directory: "apps/api"
       java-version: "21"
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
   sonar-frontend:
     name: Frontend Analysis
-    uses: IFPBEsp/APAE-INFRA/.github/workflows/reusable-sonarqube-node.yml@main
+    uses: IFPBEsp/APAE-INFRA/.github/workflows/reusable-sonarqube-node.yml@dev
     with:
-      project-key: "ifpbesp_apae-frontend"
-      organization: "ifpbesp"
-      working-directory: "frontend"
+      project-key: "apae-geral-frontend"
+      sonar-host-url: ${{ vars.SONAR_HOST_URL }}
+      working-directory: "apps/apae"
       node-version: "22"
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -123,9 +111,9 @@ name: SonarQube Analysis
 
 on:
   push:
-    branches: [ "dev", "main" ]
+    branches: [dev, main]
   pull_request:
-    branches: [ "dev", "main" ]
+    branches: [dev, main]
 
 permissions:
   contents: read
@@ -135,26 +123,26 @@ jobs:
     name: Frontend Analysis (Node)
     uses: IFPBEsp/APAE-INFRA/.github/workflows/reusable-sonarqube-node.yml@dev
     with:
-      project-key: "apae-site-comemorativo-frontend"
-      organization: "ifpbesp"
+      project-key: "apae-site-comemorativo"
+      sonar-host-url: ${{ vars.SONAR_HOST_URL }}
       working-directory: "."
       node-version: "22"
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 ```
 
-### 3. Repositórios `IFPBEsp/APAE-atendimento`
+### 3. Repositórios `IFPBEsp/APAE-atendimento` e `IFPBEsp/APAE-gestao-escolar`
 
-Para serviços em Java/Maven:
+Para serviços em Java/Maven e/ou Node.js, adapte `project-key` e `working-directory` conforme a estrutura do repositório:
 
 ```yaml
 name: SonarQube Analysis
 
 on:
   push:
-    branches: [ "dev", "main" ]
+    branches: [dev, main]
   pull_request:
-    branches: [ "dev", "main" ]
+    branches: [dev, main]
 
 permissions:
   contents: read
@@ -165,7 +153,7 @@ jobs:
     uses: IFPBEsp/APAE-INFRA/.github/workflows/reusable-sonarqube-maven.yml@dev
     with:
       project-key: "apae-atendimento-backend"
-      organization: "ifpbesp"
+      sonar-host-url: ${{ vars.SONAR_HOST_URL }}
       working-directory: "backend/atendimento"
       java-version: "21"
     secrets:
@@ -176,7 +164,7 @@ jobs:
     uses: IFPBEsp/APAE-INFRA/.github/workflows/reusable-sonarqube-node.yml@dev
     with:
       project-key: "apae-atendimento-frontend"
-      organization: "ifpbesp"
+      sonar-host-url: ${{ vars.SONAR_HOST_URL }}
       working-directory: "frontend/atendimento-app"
       node-version: "22"
     secrets:
@@ -187,15 +175,15 @@ jobs:
 
 ## Execução Local do Scanner Antes do PR
 
-Para evitar abrir Pull Requests com reprovação no Quality Gate, os desenvolvedores podem rodar a análise localmente:
+Com a VPN (`pritunl-client`) conectada à rede do SonarQube Server, os desenvolvedores podem rodar a análise localmente:
 
 ### Stack Java / Maven
 
 ```bash
-mvn clean verify sonar:sonar \
+./mvnw clean verify sonar:sonar \
   -Dsonar.projectKey="<SUA_PROJECT_KEY>" \
-  -Dsonar.host.url="https://sonarcloud.io" \
-  -Dsonar.login="<SEU_SONAR_TOKEN>"
+  -Dsonar.host.url="<URL_DO_SONARQUBE_SERVER>" \
+  -Dsonar.token="<SEU_SONAR_TOKEN>"
 ```
 
 ### Stack Node / TS
@@ -207,7 +195,7 @@ npm test -- --coverage
 npx sonar-scanner \
   -Dsonar.projectKey="<SUA_PROJECT_KEY>" \
   -Dsonar.sources="src" \
-  -Dsonar.host.url="https://sonarcloud.io" \
+  -Dsonar.host.url="<URL_DO_SONARQUBE_SERVER>" \
   -Dsonar.token="<SEU_SONAR_TOKEN>"
 ```
 
@@ -215,6 +203,7 @@ npx sonar-scanner \
 
 ## Gestão de Credenciais
 
-- **Criação do Token**: Gerado no SonarQube / SonarCloud em `User Account` > `Security` > `Generate Token` (tipo: Global ou Project Analysis).
-- **Configuração no GitHub**: Cadastrar o token em cada repositório de produto em `Settings` > `Secrets and variables` > `Actions` com o nome `SONAR_TOKEN`.
-- **Organização**: Em caso de SonarCloud, certifique-se de que a secret não seja exposta em logs públicos (`SONAR_TOKEN` é omitido automaticamente pelo GitHub Actions).
+- **Criação do Token**: Gerado no SonarQube Server em `My Account` > `Security` > `Generate Tokens` (tipo: Global Analysis Token ou Project Analysis Token).
+- **Configuração no GitHub**:
+  - `SONAR_TOKEN` (Secret): cadastrar na organização `IFPBEsp` (ou em cada repositório) em `Settings` > `Secrets and variables` > `Actions` > `Secrets`.
+  - `SONAR_HOST_URL` (Variable): cadastrar em `Settings` > `Secrets and variables` > `Actions` > `Variables` com a URL interna do SonarQube Server (ex: `http://<IP_OU_HOST>:9000`).
