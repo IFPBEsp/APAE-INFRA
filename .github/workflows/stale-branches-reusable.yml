@@ -119,7 +119,7 @@ jobs:
 
             # 2) Só depois avalia PRs mergeados/fechados.
             if ! PRS_JSON=$(gh pr list --repo "$REPO" --head "$BRANCH" --state all --limit 100 \
-              --json state,url,isCrossRepository \
+              --json state,url,number,isCrossRepository \
               --jq '[.[] | select(.isCrossRepository | not)]'); then
               fail_branch "$BRANCH" "Falha ao consultar PRs da branch" "$SHA"
               continue
@@ -133,13 +133,37 @@ jobs:
 
             ANY_PR=$(jq 'length' <<< "$PRS_JSON")
             MERGED_URL=$(jq -r '[.[] | select(.state=="MERGED")] | .[0].url // empty' <<< "$PRS_JSON")
+            MERGED_NUMBER=$(jq -r '[.[] | select(.state=="MERGED")] | .[0].number // empty' <<< "$PRS_JSON")
             CLOSED_URL=$(jq -r '[.[] | select(.state=="CLOSED")] | .[0].url // empty' <<< "$PRS_JSON")
 
             REASON=""
             PR_REF="N/A"
             if [ -n "$MERGED_URL" ]; then
-              REASON="PR mergeado"
-              PR_REF="$MERGED_URL"
+              # Exclusão imediata só se a branch ainda aponta para um dos SHAs
+              # do PR mergeado: o commit de merge ou o head do PR no momento do
+              # merge (commit que foi de fato mergeado). Novos commits enviados
+              # após o merge derrubam a correspondência e a branch segue para a
+              # regra de inatividade normal.
+              if ! MERGED_INFO=$(gh api graphql \
+                -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){mergeCommit{oid} commits(last:1){nodes{commit{oid}}}}}}' \
+                -F owner="${REPO%%/*}" -F name="${REPO#*/}" -F number="$MERGED_NUMBER" \
+                --jq '.data.repository.pullRequest | [(.mergeCommit.oid // ""), (.commits.nodes[0].commit.oid // "")] | @tsv'); then
+                fail_branch "$BRANCH" "Falha ao consultar o commit mergeado do PR" "$SHA"
+                continue
+              fi
+              MERGED_SHA=$(cut -f1 <<< "$MERGED_INFO")
+              MERGED_HEAD_SHA=$(cut -f2 <<< "$MERGED_INFO")
+
+              if { [ -n "$MERGED_SHA" ] && [ "$MERGED_SHA" = "$SHA" ]; } \
+                || { [ -n "$MERGED_HEAD_SHA" ] && [ "$MERGED_HEAD_SHA" = "$SHA" ]; }; then
+                REASON="PR mergeado"
+                PR_REF="$MERGED_URL"
+              elif [ "$LAST_TS" -lt "$CUTOFF" ]; then
+                REASON="PR mergeado com commits após o merge e sem atividade há mais de ${DAYS_BEFORE_DELETE} dias"
+                PR_REF="$MERGED_URL"
+              else
+                continue
+              fi
             elif [ "$ANY_PR" -gt 0 ] && [ "$LAST_TS" -lt "$CUTOFF" ]; then
               REASON="PR fechado sem merge e sem commits há mais de ${DAYS_BEFORE_DELETE} dias"
               PR_REF="$CLOSED_URL"
@@ -181,6 +205,8 @@ jobs:
 
             # 4) Exclusão condicionada ao SHA: só apaga se a branch ainda
             #    estiver exatamente em $SHA no remoto.
+            # persist-credentials: false — injeta o token no remote antes do push.
+            git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
             if git push --force-with-lease="refs/heads/$BRANCH:$SHA" origin ":refs/heads/$BRANCH"; then
               add_row "$BRANCH" "$REASON" "$PR_REF" "$SHA" "removida"
             else

@@ -10,7 +10,8 @@ do PR associado e na data do último commit.
 |Situação|Ação|
 |---|---|
 |PR associado aberto (no próprio repositório)|Nunca remove|
-|PR associado mergeado|Remove imediatamente|
+|PR associado mergeado (branch ainda no commit mergeado)|Remove imediatamente|
+|PR mergeado com novos commits após o merge|Remove apenas pela regra de inatividade (`days-before-delete`)|
 |PR fechado sem merge e sem commits há mais de `days-before-delete` dias|Remove|
 |Sem PR e sem commits há mais de `days-before-delete` dias|Remove|
 |Branch padrão, protegida no GitHub ou listada em `protected-branches`|Nunca remove|
@@ -66,7 +67,7 @@ jobs:
     uses: IFPBEsp/APAE-INFRA/.github/workflows/stale-branches-reusable.yml@dev
     with:
       protected-branches: "main,dev"
-      dry-run: ${{ inputs.dry-run != false }}
+      dry-run: ${{ github.event_name != 'workflow_dispatch' || inputs.dry-run }}
 ```
 
 > Para o `APAE-gestao-escolar`, use `protected-branches: "main,dev,dev-database"`.
