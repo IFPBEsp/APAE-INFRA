@@ -1,0 +1,68 @@
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: minio-provision
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+spec:
+  activeDeadlineSeconds: 300
+  backoffLimit: 1
+  template:
+    metadata:
+      labels:
+        app: minio-provision
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: provision
+          image: pgsty/silo
+          command: [/bin/sh, /opt/provision/provision.sh]
+          env:
+            - name: GOMEMLIMIT
+              value: 160MiB
+          envFrom:
+            - secretRef:
+                name: minio-admin
+            - prefix: GERAL_
+              secretRef:
+                name: minio-iam-apae-geral
+            - prefix: ATENDIMENTO_
+              secretRef:
+                name: minio-iam-apae-atendimento
+            - prefix: GESTAO_
+              secretRef:
+                name: minio-iam-apae-gestao-escolar
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 150m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: provision
+              mountPath: /opt/provision
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: provision
+          configMap:
+            name: minio-provision
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
