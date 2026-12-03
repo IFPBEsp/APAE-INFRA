@@ -105,6 +105,23 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check pending promotion
+        id: pending
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          ENV_NAME: ${{ matrix.environment }}
+        run: |
+          set -euo pipefail
+
+          git fetch --no-tags --depth=1 origin "+refs/heads/main:refs/remotes/origin/main"
+
+          if git diff --quiet origin/main HEAD -- "terraform/environments/${ENV_NAME}" terraform/modules; then
+            echo "pending=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "pending=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
         with:
@@ -148,7 +165,7 @@ jobs:
           esac
 
       - name: Open drift issue
-        if: steps.drift.outputs.exit_code == '2'
+        if: steps.drift.outputs.exit_code == '2' && steps.pending.outputs.pending == 'false'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

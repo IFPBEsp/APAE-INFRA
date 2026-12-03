@@ -26,6 +26,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
+    environment: terraform-apply
+
     defaults:
       run:
         working-directory: terraform/environments/dev
@@ -53,11 +55,25 @@ jobs:
           TF_TOKEN_app_terraform_io: ${{ secrets.TF_TOKEN_app_terraform_io }}
         run: terraform plan -input=false -lock-timeout=5m -out="$RUNNER_TEMP/tfplan"
 
+      - name: Encrypt plan artifact
+        env:
+          TFPLAN_ARTIFACT_KEY: ${{ secrets.TFPLAN_ARTIFACT_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TFPLAN_ARTIFACT_KEY" ]; then
+            echo "::error::TFPLAN_ARTIFACT_KEY is not configured in the terraform-apply environment."
+            exit 1
+          fi
+          openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt \
+            -pass env:TFPLAN_ARTIFACT_KEY \
+            -in "$RUNNER_TEMP/tfplan" \
+            -out "$RUNNER_TEMP/tfplan.enc"
+
       - name: Upload plan artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: terraform-plan
-          path: ${{ runner.temp }}/tfplan
+          path: ${{ runner.temp }}/tfplan.enc
           retention-days: 1
           if-no-files-found: error
 
@@ -89,6 +105,20 @@ jobs:
         with:
           name: terraform-plan
           path: ${{ runner.temp }}
+
+      - name: Decrypt plan artifact
+        env:
+          TFPLAN_ARTIFACT_KEY: ${{ secrets.TFPLAN_ARTIFACT_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TFPLAN_ARTIFACT_KEY" ]; then
+            echo "::error::TFPLAN_ARTIFACT_KEY is not configured in the terraform-apply environment."
+            exit 1
+          fi
+          openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -d \
+            -pass env:TFPLAN_ARTIFACT_KEY \
+            -in "$RUNNER_TEMP/tfplan.enc" \
+            -out "$RUNNER_TEMP/tfplan"
 
       - name: Terraform Init
         id: init
