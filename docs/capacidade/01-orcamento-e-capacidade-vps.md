@@ -181,9 +181,10 @@ A execução de dumps (`pg_dump`) combinada com a compressão e criptografia do 
 
 ## 6. Recomendações e Plano de Ajuste
 
-1. **Readequação dos Requests nos Manifests dos Produtos:**
-   * **5 Frontends Web** (`apae`, `management-app`, `gestao-escolar-frontend`, `atendimento-app`, `site-comemorativo`): reduzir de `100m / 128 MiB` para **`25m / 64 MiB`** (total de `125m` CPU e `320 MiB` RAM).
-   * **3 Backends / APIs** (`api`, `atendimento`, `gestao-escolar-backend`): reduzir requests de CPU de `100m / 100m / 250m` para **`50m / 50m / 100m`**, mantendo `256 MiB` de request de memória (total de `200m` CPU e `768 MiB` RAM).
+1. **Valores iniciais para validação de Requests nos Manifests dos Produtos *(condicionados às medições por workload)*:**
+   * **5 Frontends Web** (`apae`, `management-app`, `gestao-escolar-frontend`, `atendimento-app`, `site-comemorativo`): avaliar redução inicial de `100m / 128 MiB` para **`25m / 64 MiB`** (total de `125m` CPU e `320 MiB` RAM).
+   * **3 Backends / APIs** (`api`, `atendimento`, `gestao-escolar-backend`): avaliar redução inicial de CPU de `100m / 100m / 250m` para **`50m / 50m / 100m`**, mantendo `256 MiB` de request de memória (total de `200m` CPU e `768 MiB` RAM).
+   * **Condição de aplicação:** esses valores servem como base inicial de projeção e validação; a alteração definitiva dos manifests depende de medições de **inicialização**, **uso representativo** e **rollout por workload** (especialmente nos backends/APIs, ainda sem medição saudável).
    * **Projeção consolidada após ajustes (8 pods de produtos = `325m` CPU / `1.088 MiB` RAM):**
      * **Somado à plataforma efetiva observada no nó (`525m / 780 MiB`):** totaliza **`850m` CPU** e **`1.868 MiB` RAM** (deixando saldo de **`+650m` CPU** e **`+1.023 MiB` RAM**, ~35% de folga no `Allocatable` real de `1.500m / 2.891 MiB`).
      * **Somado à plataforma com requests completos estimados (`~775m / 1.116 MiB`, tirando `nginx-gateway`, `local-path` e `cert-manager` de `BestEffort`):** totaliza **`1.100m` CPU** e **`2.204 MiB` RAM** (deixando saldo de **`+400m` CPU** e **`+687 MiB` RAM**, ~24% de folga).

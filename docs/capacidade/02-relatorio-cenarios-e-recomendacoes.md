@@ -152,9 +152,9 @@ Com base no orçamento consolidado e no baseline medido (com `~1.907 MiB` de RAM
 
 ## 5. Limitações e Encaminhamentos Técnicos
 
-1. **Ajuste Obrigatório de Requests nos Manifests:**
-   * Readequar requests dos 5 frontends para `25m` CPU / `64 MiB` RAM e dos 3 backends/APIs para `50m–100m` CPU / `256 MiB` RAM.
-   * Conforme detalhado em [01-orcamento-e-capacidade-vps.md](01-orcamento-e-capacidade-vps.md#6-recomendações-e-plano-de-ajuste), isso reduz o total dos 8 pods de produtos para `325m` CPU e `1.088 MiB` RAM, recuperando folga de agendamento.
+1. **Valores iniciais para validação de Requests nos Manifests:**
+   * Adotar como referência inicial para testes: `25m` CPU / `64 MiB` RAM para os 5 frontends e `50m–100m` CPU / `256 MiB` RAM para os 3 backends/APIs (reduzindo a projeção dos 8 pods de produtos para `325m` CPU e `1.088 MiB` RAM, conforme [01-orcamento-e-capacidade-vps.md](01-orcamento-e-capacidade-vps.md#6-recomendações-e-plano-de-ajuste)).
+   * **Condição para alteração definitiva dos manifests:** como a única evidência empírica de produto disponível até o momento é do frontend `apae` após carga leve (e a `api` não chegou a ficar saudável), a aplicação definitiva desses valores nos manifests de `kubernetes/*/base/*/deployment.yaml` fica condicionada às medições individuais de **inicialização** (ex.: pico de boot/JVM), **uso representativo** e **rollout por workload**.
 2. **Estratégia de Implantação (`Recreate`) e Janela de Indisponibilidade:**
    * Para evitar o pod extra (`maxSurge = 1`) do `RollingUpdate` padrão em Deployments com `replicas: 1`, configurar `strategy: type: Recreate` nos Deployments de produtos em `kubernetes/*/base/*/deployment.yaml` conforme a necessidade de memória de cada serviço.
    * **Impacto documentado:** em Deployments de réplica única, `Recreate` provoca indisponibilidade temporária durante cada deploy (tempo de encerramento do pod antigo + inicialização e `readinessProbe` do novo pod).
