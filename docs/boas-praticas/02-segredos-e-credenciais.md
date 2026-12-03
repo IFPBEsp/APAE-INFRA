@@ -182,7 +182,27 @@ O controller rotaciona sua chave de cifragem periodicamente (por padrão a cada 
 
 * Quando uma chave é rotacionada, a chave privada anterior **não é excluída**: ela permanece armazenada no cluster para que `SealedSecrets` antigos continuem funcionando perfeitamente sem interrupção de serviço.
 * Novos segredos criados após a rotação passam a ser cifrados com a nova chave pública.
+* **Atualize o backup imediatamente após cada rotação**: um backup gerado antes da renovação não consegue recuperar `SealedSecrets` cifrados com a chave nova. Execute novamente o procedimento de backup (`kubectl get secret -n kube-system -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml > master-sealed-secrets-backup.yaml`) e armazene o novo arquivo no cofre seguro.
+* **Preserve as chaves antigas ainda necessárias**: como todas as chaves mantidas no cluster compartilham o label `sealedsecrets.bitnami.com/sealed-secrets-key`, o novo export já inclui a chave ativa e as anteriores. Se versionar os arquivos de backup ou remover chaves antigas manualmente, não descarte as chaves anteriores enquanto existirem `SealedSecrets` cifrados por elas.
 * Para re-cifrar segredos legados com a nova chave ativa, utilize a funcionalidade de re-encryption do `kubeseal` (`kubeseal --re-encrypt`).
+
+### Aplicação em Clusters já Inicializados
+
+Como a `Application` do controller (`argocd/infra/sealed-secrets.yaml`) fica fora do padrão `apps/*/*.yaml` reconciliado pelo `app-of-apps`, em clusters já inicializados é necessário aplicar o `AppProject` e a `Application` antes de sincronizar overlays que contenham `SealedSecret`:
+
+```bash
+kubectl apply -f argocd/project-sealed-secrets.yaml
+kubectl apply -f argocd/infra/sealed-secrets.yaml
+```
+
+*(Alternativamente, execute novamente o playbook de bootstrap do ArgoCD em `ansible/playbooks/argocd.yml`.)*
+
+Antes de sincronizar a aplicação da API, confirme que a CRD e o controller estão prontos:
+
+```bash
+kubectl get crd sealedsecrets.bitnami.com
+kubectl rollout status deployment sealed-secrets-controller -n kube-system
+```
 
 ---
 
