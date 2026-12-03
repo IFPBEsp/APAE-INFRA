@@ -105,23 +105,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check pending promotion
-        id: pending
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          ENV_NAME: ${{ matrix.environment }}
-        run: |
-          set -euo pipefail
-
-          git fetch --no-tags --depth=1 origin "+refs/heads/main:refs/remotes/origin/main"
-
-          if git diff --quiet origin/main HEAD -- "terraform/environments/${ENV_NAME}" terraform/modules; then
-            echo "pending=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "pending=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
         with:
@@ -141,6 +124,7 @@ jobs:
 
           set +e
           terraform plan \
+            -refresh-only \
             -detailed-exitcode \
             -input=false \
             -no-color \
@@ -155,8 +139,7 @@ jobs:
               echo "No drift detected in $ENV_NAME."
               ;;
             2)
-              echo "::warning::Drift detected in $ENV_NAME. This may be a divergence between dev and main and must be validated according to issue #89: analyze the plan above and, if confirmed, fix it via Git (PR) followed by a controlled apply."
-              echo "Review the plan output above and compare dev against main before opening a PR (issue #89)."
+              echo "::warning::Drift detected in $ENV_NAME. Review the refresh-only plan above and reconcile it through the controlled Terraform workflow."
               ;;
             *)
               echo "::error::Terraform plan failed with exit code $exit_code in $ENV_NAME."
@@ -165,7 +148,7 @@ jobs:
           esac
 
       - name: Open drift issue
-        if: steps.drift.outputs.exit_code == '2' && steps.pending.outputs.pending == 'false'
+        if: steps.drift.outputs.exit_code == '2'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

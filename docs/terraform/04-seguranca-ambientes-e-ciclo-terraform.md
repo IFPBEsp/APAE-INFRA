@@ -295,53 +295,52 @@ Isso reforça a separação de responsabilidades proposta pelo estudo.
 
 ## 13. Pipeline de apply com aprovação manual
 
-A implementação do ciclo `plan` → `apply` está em `.github/workflows/terraform-apply.yml` (issue #89). O pipeline é dividido em dois jobs encadeados: `plan` gera o plano salvo e o publica como artefato; `apply` consome esse artefato após aprovação manual.
+O workflow `.github/workflows/terraform-apply.yml` executa na `main` e separa a geração do plano da aplicação.
 
 ```text
-push em main (terraform/**) ou workflow_dispatch
+push em main (terraform/**) ou workflow_dispatch em main
   ↓
-job plan: checkout → setup terraform → init → plan (saved plan)
+job plan (terraform-apply-plan) → init → plan -out → cifra e publica tfplan.enc
   ↓
-upload do artefato terraform-plan (actions/upload-artifact)
+revisão do plano nos logs
   ↓
-revisão do plano nos logs/artefato do job plan
+aprovação manual no environment terraform-apply
   ↓
-job apply (needs: plan): download do artefato (actions/download-artifact)
-  ↓
-environment: terraform-apply — aprovação manual
-  ↓
-init → apply do arquivo de plano baixado
+job apply → baixa e decifra tfplan.enc → init → apply do plano salvo
 ```
 
-Pontos do fluxo:
+Configure os environments do GitHub antes da primeira execução:
 
-- o `terraform init` conecta ao backend remoto HCP Terraform configurado na issue #87, que também fornece o lock do state;
-- o `terraform plan` do job `plan` grava o plano em arquivo com `-out` e o envia como artefato; o job `apply` declara `needs: plan`, baixa o mesmo artefato e executa o `apply` sobre esse arquivo, sem recalcular o plan entre as etapas;
-- a revisão do plano acontece antes da aprovação: o resultado de `plan` fica disponível nos logs e no artefato do job `plan`, que roda sem environment protegido;
-- a diretiva `concurrency` com `cancel-in-progress: false` garante apenas uma execução por vez no pipeline, evitando corrida sobre o lock do state;
-- a aprovação humana acontece no GitHub Environment `terraform-apply` (Settings > Environments), aplicada ao job `apply` — ou seja, depois que o plano já foi gerado e revisado.
+| Environment | Proteção | Secrets |
+| --- | --- | --- |
+| `terraform-apply-plan` | Somente a branch `main`, sem revisores obrigatórios | `TF_TOKEN_APP_TERRAFORM_IO` com acesso para planejar no workspace e `TFPLAN_ARTIFACT_KEY` |
+| `terraform-apply` | Somente a branch `main`, com revisores obrigatórios e sem bypass administrativo | `TF_TOKEN_APP_TERRAFORM_IO` com acesso para aplicar no workspace e `TFPLAN_ARTIFACT_KEY` |
+
+Use o mesmo valor de `TFPLAN_ARTIFACT_KEY` nos dois environments. Gere uma chave dedicada e mantenha o valor nos secrets do GitHub. O workflow publica somente o arquivo cifrado, com retenção de um dia.
+
+O revisor consulta o resultado do `plan` nos logs antes de aprovar. O job `apply` baixa o artefato da mesma execução e aplica o arquivo decifrado sem recalcular o plano. O backend HCP Terraform da issue #87 fornece o lock do state. O grupo de concorrência do workflow impede dois applies simultâneos.
 
 ---
 
 ## 14. Detecção de drift
 
-A rotina de drift está em `.github/workflows/terraform-drift.yml` (issue #89):
+A rotina de drift está em `.github/workflows/terraform-drift.yml` (issue #89). Configure o environment `terraform-drift` com `TF_TOKEN_APP_TERRAFORM_IO` e sem revisores obrigatórios para que o agendamento rode sem intervenção.
 
 ```text
 schedule (diário) ou workflow_dispatch
   ↓
 discover: lista os root modules de terraform/environments
   ↓
-environment: terraform-drift — aprovação manual por ambiente
-  ↓
-terraform plan -detailed-exitcode
+environment: terraform-drift → terraform plan -refresh-only -detailed-exitcode
   ↓
 0 → sem divergência
-1 → erro no plan → o job reprova (exit 1)
-2 → divergência detectada → ::warning:: + issue automática
+1 → erro no plan → o job reprova
+2 → divergência detectada → aviso e issue automática
 ```
 
-Com código 2 o job não falha: ele publica um `::warning::` no Actions sinalizando a divergência e, em seguida, usa o `gh issue create` (autenticado com o `GITHUB_TOKEN`) para abrir uma issue de alerta no repositório, vinculada ao ambiente e à execução do workflow. A abertura é inteligente: se já existir uma issue aberta para o mesmo ambiente, nenhuma nova é criada. Só um erro real de `terraform plan` (código diferente de 0 e 2) reprova o job. A correção segue a estratégia da [seção 11 do documento 03](03-bootstrap-state-locking-e-drift.md):
+O modo `-refresh-only` compara o state com os recursos reais. Mudanças pendentes de promoção no Git deixam de acionar o alerta por si só. Se o plano retornar `2`, o workflow abre uma issue com o ambiente e o link da execução, desde que ainda não exista uma issue aberta para esse ambiente.
+
+A análise da divergência segue a estratégia da [seção 11 do documento 03](03-bootstrap-state-locking-e-drift.md):
 
 ```text
 drift detectado
@@ -373,7 +372,7 @@ git revert
   ↓
 PR → merge em main
   ↓
-pipeline de apply: job plan (saved plan como artefato)
+pipeline de apply: job plan (plano cifrado como artefato)
   ↓
 revisão do plano
   ↓
