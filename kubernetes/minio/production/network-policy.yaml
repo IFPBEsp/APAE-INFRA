@@ -1,0 +1,26 @@
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: minio-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: minio
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: minio-provision
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: apae-prod
+          podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: [api, atendimento, gestao-escolar-backend]
+      ports:
+        - protocol: TCP
+          port: 9000

@@ -34,6 +34,7 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
         self.infra = load('argocd/project-infra.yaml')
         self.gateway = load('argocd/project-gateway.yaml')
         self.cert_manager = load('argocd/project-cert-manager.yaml')
+        self.minio = load('argocd/project-minio.yaml')
 
     def test_root_can_register_applications_but_cannot_deploy_workloads(self):
         spec = self.infra['spec']
@@ -68,6 +69,7 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
             'nginx-gateway-fabric': self.gateway,
             'nginx-gateway': self.gateway,
             'cert-manager': self.cert_manager,
+            'minio': self.minio,
         }
         applications = sorted((ROOT / 'argocd/apps/infra').glob('*.yaml'))
         self.assertEqual({path.stem for path in applications}, set(expected_projects))
@@ -119,8 +121,27 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
     def test_bootstrap_applies_projects_before_the_root(self):
         tasks = load('ansible/roles/argocd_bootstrap/tasks/bootstrap.yml')
         bootstrap = next(task for task in tasks if 'loop' in task)['loop']
-        for project in ('project-infra.yaml', 'project-gateway.yaml', 'project-cert-manager.yaml'):
+        for project in ('project-infra.yaml', 'project-gateway.yaml', 'project-cert-manager.yaml',
+                        'project-minio.yaml', 'infra/local-path-retain.yaml'):
             self.assertLess(bootstrap.index(project), bootstrap.index('app-of-apps.yaml'))
+
+    def test_minio_root_is_limited_to_volume_initialization(self):
+        pod = load('kubernetes/minio/production/deployment.yaml')['spec']['template']['spec']
+        self.assertEqual(pod['securityContext']['runAsUser'], 1000)
+        self.assertTrue(pod['securityContext']['runAsNonRoot'])
+        for container in pod['containers']:
+            security = container['securityContext']
+            self.assertTrue(security.get('runAsNonRoot', True))
+            self.assertNotEqual(security.get('runAsUser', 1000), 0)
+        [init] = pod['initContainers']
+        self.assertEqual(init['name'], 'data-permissions')
+        self.assertEqual(init['volumeMounts'], [{'name': 'data', 'mountPath': '/data'}])
+        security = init['securityContext']
+        self.assertEqual(security['runAsUser'], 0)
+        self.assertFalse(security['allowPrivilegeEscalation'])
+        self.assertFalse(security.get('privileged', False))
+        self.assertTrue(security['readOnlyRootFilesystem'])
+        self.assertEqual(security['capabilities'], {'drop': ['ALL'], 'add': ['CHOWN', 'FOWNER']})
 
 
 if __name__ == '__main__':

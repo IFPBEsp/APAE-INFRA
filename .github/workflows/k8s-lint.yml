@@ -35,6 +35,7 @@ jobs:
         kubernetes/infra/nginx-gateway-tls/staging
         kubernetes/infra/nginx-gateway-tls/production
         kubernetes/sealed-secrets/base
+        kubernetes/minio/production
 
   argocd:
     name: Lint Argo CD manifests
