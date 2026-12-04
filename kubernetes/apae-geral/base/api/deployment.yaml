@@ -57,6 +57,10 @@ spec:
             runAsUser: 65532
             runAsGroup: 65532
 
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+
           resources:
             requests:
               cpu: 100m
@@ -64,3 +68,7 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 192Mi
