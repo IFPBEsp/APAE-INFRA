@@ -1,6 +1,8 @@
 # Gerenciamento de Configurações dos Repositórios GitHub com Terraform
 
-Este diretório gerencia a governança e padronização das configurações dos repositórios da organização **`IFPBEsp`** (iniciando por `APAE-INFRA`) como código (IaC).
+Este diretório gerencia a governança e padronização das configurações dos repositórios da organização **`IFPBEsp`** como código (IaC): o `APAE-INFRA` (`main.tf`) e os repositórios de aplicação `APAE`, `APAE-atendimento`, `APAE-gestao-escolar` e `apae-site-comemorativo` (`produtos.tf`, issue #161).
+
+Nos repositórios de aplicação, o código reproduz o estado inventariado e importa os recursos existentes (`labels_produtos.tf` e `imports_produtos.tf`). Inventário, diferenças entre produtos, propostas pendentes e aplicação gradual estão em [Configurações do GitHub dos repositórios de aplicação](../../../docs/terraform/08-repositorios-de-aplicacao.md).
 
 ## O que é gerenciado
 
@@ -14,13 +16,13 @@ Este diretório gerencia a governança e padronização das configurações dos 
 
 ## Autenticação com GitHub App (Escopo Mínimo)
 
-O provider `integrations/github` é autenticado através de uma **GitHub App** instalada na organização `IFPBEsp`, garantindo privilégio mínimo e auditabilidade sem depender de Personal Access Tokens (PATs) pessoais.
+O provider `integrations/github` é autenticado através de uma **GitHub App** instalada na organização `IFPBEsp` somente nos repositórios gerenciados (*Only select repositories*: `APAE-INFRA`, `APAE`, `APAE-atendimento`, `APAE-gestao-escolar` e `apae-site-comemorativo`), garantindo privilégio mínimo e auditabilidade sem depender de Personal Access Tokens (PATs) pessoais.
 
 ### Permissões Mínimas da GitHub App
 
 | Categoria | Permissão | Justificativa |
 | --- | --- | --- |
-| **Administration** | `Read and write` | Configurar e aplicar regras de Branch Protection em `main` e `dev`. |
+| **Administration** | `Read and write` | Configurar regras de Branch Protection e as deployment branch policies dos environments. |
 | **Issues** | `Read and write` | Criar, atualizar e padronizar labels do repositório. |
 | **Environments** | `Read and write` | Gerenciar os ambientes de deploy e suas proteções. |
 | **Metadata** | `Read-only` | Acesso básico a metadados do repositório (exigido pelo GitHub). |
