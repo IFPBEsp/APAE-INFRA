@@ -7,6 +7,7 @@ resources:
   - service.yaml
   - pvc.yaml
   - network-policy.yaml
+  - httproute-download.yaml
   - provision-job.yaml
   - minio-admin-sealedsecret.yaml
   - minio-iam-apae-geral-sealedsecret.yaml

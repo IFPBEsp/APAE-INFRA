@@ -5,3 +5,11 @@ namespace: apae-data
 resources:
   - ../../base
   - admin-sealedsecret.yaml
+  - server-tls-sealedsecret.yaml
+configMapGenerator:
+  - name: postgresql-auth
+    behavior: merge
+    files:
+      - pg_hba.conf=require-tls.conf
+patches:
+  - path: server-tls.yaml

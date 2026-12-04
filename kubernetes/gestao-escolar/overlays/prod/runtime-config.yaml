@@ -3,6 +3,6 @@ kind: ConfigMap
 metadata:
   name: gestao-escolar-backend-config
 data:
-  DATASOURCE_URL: jdbc:postgresql://postgresql.apae-data.svc.cluster.local:5432/apae?currentSchema=gestao_escolar
+  DATASOURCE_URL: jdbc:postgresql://postgresql.apae-data.svc.cluster.local:5432/apae?currentSchema=gestao_escolar&sslmode=verify-full&sslrootcert=/etc/apae-db/ca.crt
   MINIO_URL: http://minio.apae-storage.svc.cluster.local:9000
   MINIO_BUCKET: apae-gestao-escolar

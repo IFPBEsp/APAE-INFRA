@@ -3,7 +3,9 @@ kind: ConfigMap
 metadata:
   name: api-config
 data:
-  DB_URL: jdbc:postgresql://postgresql.apae-data.svc.cluster.local:5432/apae?currentSchema=apae_geral
+  DB_URL: jdbc:postgresql://postgresql.apae-data.svc.cluster.local:5432/apae?currentSchema=apae_geral&sslmode=verify-full&sslrootcert=/etc/apae-db/ca.crt
   MINIO_URL: http://minio.apae-storage.svc.cluster.local:9000
-  MINIO_BUCKET: apae-geral
   SPRING_FLYWAY_ENABLED: 'false'
+  MINIO_PUBLIC_URL: https://s3.apae-143-95-170-25.sslip.io
+  CORS_ALLOWED_ORIGINS: https://apae-143-95-170-25.sslip.io
+  APP_FRONTEND_RESET_PASSWORD_URL: https://apae-143-95-170-25.sslip.io/apae-geral/auth/reset-password

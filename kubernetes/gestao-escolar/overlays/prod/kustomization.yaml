@@ -3,6 +3,7 @@ kind: Kustomization
 namespace: apae-prod
 resources:
 - ../../base
+- gestao-sealedsecret.yaml
 replicas:
 - name: gestao-escolar-backend
   count: 0
@@ -18,3 +19,4 @@ components:
 patches:
 - path: runtime-config.yaml
 - path: runtime-secret-ref.yaml
+- path: database-ca.yaml

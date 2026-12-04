@@ -1,4 +1,3 @@
----
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -7,20 +6,33 @@ spec:
   podSelector:
     matchLabels:
       app: minio
-  policyTypes: [Ingress]
+  policyTypes:
+  - Ingress
   ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              app: minio-provision
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: apae-prod
-          podSelector:
-            matchExpressions:
-              - key: app
-                operator: In
-                values: [api, atendimento, gestao-escolar-backend]
-      ports:
-        - protocol: TCP
-          port: 9000
+  - from:
+    - podSelector:
+        matchLabels:
+          app: minio-provision
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: apae-prod
+      podSelector:
+        matchExpressions:
+        - key: app
+          operator: In
+          values:
+          - api
+          - atendimento
+          - gestao-escolar-backend
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: nginx-gateway
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/instance: ngf
+          app.kubernetes.io/managed-by: ngf-nginx
+          app.kubernetes.io/name: apae-gateway-nginx
+          gateway.networking.k8s.io/gateway-name: apae-gateway
+    ports:
+    - protocol: TCP
+      port: 9000
