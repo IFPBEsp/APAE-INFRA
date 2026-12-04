@@ -226,6 +226,28 @@ class RunTestsStepTest(unittest.TestCase):
                 self.assertNotIn('Executando:', result.stdout)
 
 
+class PrepareStepTest(unittest.TestCase):
+    def test_artifact_paths_are_not_hidden(self):
+        # actions/upload-artifact ignora arquivos e pastas ocultos por padrão;
+        # um blob report em pasta iniciada por ponto nunca chegaria ao merge.
+        e2e = load(WORKFLOW)['jobs']['e2e']
+        script = step(e2e, 'Prepare workspace and detect package manager')['run']
+        env = {
+            'GITHUB_WORKSPACE': str(ROOT),
+            'WORKING_DIRECTORY': 'tests/fixtures/playwright-smoke',
+            'PACKAGE_MANAGER': 'detect',
+            'REPORT_PATH': 'playwright-report',
+            'RESULTS_PATH': 'test-results',
+        }
+        result, outputs = run_script(script, env, ROOT)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(outputs['package-manager'], 'npm')
+        for key in ('report-path', 'results-path', 'blob-path'):
+            with self.subTest(output=key):
+                parts = Path(outputs[key]).parts
+                self.assertFalse(any(part.startswith('.') for part in parts), outputs[key])
+
+
 class SmokeCallerTest(unittest.TestCase):
     def test_smoke_exercises_single_and_sharded_modes_on_fixture(self):
         jobs = load(SMOKE)['jobs']
