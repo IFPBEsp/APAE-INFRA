@@ -3,6 +3,8 @@ kind: Kustomization
 namespace: apae-dev
 resources:
 - ../../base
+- networkpolicy-site-comemorativo.yaml
+- httproute.yaml
 replicas:
 - name: site-comemorativo
   count: 0
