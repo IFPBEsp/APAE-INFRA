@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: apae-prod
+resources:
+- ../prod
+images:
+- name: ghcr.io/ifpbesp/apae-gestao-escolar-backend
+  newName: docker.io/apae-local/apae-gestao-escolar-backend
+  digest: sha256:5e2df82f22fd4545ab8af14cd736793902eca049d0d12d425e9b313415f1a09e
+- name: ghcr.io/ifpbesp/apae-gestao-escolar-frontend
+  newName: docker.io/apae-local/apae-gestao-escolar-frontend
+  digest: sha256:01654a5190c57aa1b9ea8ebcafaa396cb9a8ee9dbaf5d56f45733b287514aced
+replicas:
+- name: gestao-escolar-backend
+  count: 1
+- name: gestao-escolar-frontend
+  count: 1
+patches:
+- path: local-images.yaml

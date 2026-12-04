@@ -3,6 +3,7 @@ kind: Kustomization
 namespace: apae-prod
 resources:
 - ../../base
+- atendimento-sealedsecret.yaml
 replicas:
 - name: atendimento
   count: 0
@@ -20,3 +21,4 @@ components:
 patches:
 - path: runtime-config.yaml
 - path: runtime-secret-ref.yaml
+- path: database-ca.yaml

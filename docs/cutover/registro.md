@@ -82,6 +82,42 @@ O histórico de Actions continuava sem um build bem-sucedido para os
 SHAs registrados. A VPS também não tinha os arquivos de credenciais e
 os hooks de pausa e retomada do backup definidos na #108.
 
+## Execução em 4 de dezembro de 2026
+
+As imagens foram construídas localmente e importadas no containerd do nó
+`linux/amd64`. Os overlays `cutover` fixam os sete digests e exigem que
+as imagens já estejam no nó. Os overlays `prod` continuam sendo usados
+pelo fluxo de promoção pelo GHCR. Na janela, as Applications de produto
+usam o overlay `cutover` por override registrado no ArgoCD.
+
+| Produto | Commit da main | Componentes |
+| --- | --- | --- |
+| APAE Geral | `0c038160a2b008d49766fa288d05a9f161054ac0` | Backend e frontend |
+| APAE Atendimento | `5718171cea9d530791ecc4deee342a0fc298a91c` | Backend e frontend |
+| APAE Gestão Escolar | `5f8175acff84c3ba9286d268e8c8d5ceb4cc513f` | Backend e frontend |
+| Site Comemorativo | `e371e9c03593f757d470219b58e37000138aa6e0` | Site |
+
+O build do frontend da Gestão Escolar incluiu o `jest.setup.ts` da
+própria main no contexto Docker. O `.dockerignore` da revisão excluía
+esse arquivo e o Next.js falhava ao validar os tipos de Jest. A
+checagem TypeScript foi mantida. O backend do Geral usa o contrato
+de buckets UUID da main, com IAM limitado ao formato dos buckets
+desse produto e sem acesso aos buckets dos demais.
+
+O conjunto `20261204T204351Z-huBLM5` capturou PostgreSQL e MinIO no mesmo
+período sem escrita. A restauração do PostgreSQL em `apae-data` conferiu
+DDL, owners, ACLs, extensões, roles, conteúdo e sequências. No MinIO,
+36 objetos do compartilhado e nove do arquivo legado do Geral
+coincidiram em SHA-256, metadados e tags com as cópias frias. Os sete
+checksums foram conferidos após leitura da cópia cifrada na estação
+autorizada. A cópia da janela tem custódia local. O backup agendado
+e a recuperação institucional continuam na #108.
+
+O Flyway da imagem de Atendimento validou a versão anterior do schema
+e aplicou a migration V11 no k3s. As verificações SQL de privilégios
+e operações representativas passaram com rollback das escritas de
+teste.
+
 ## Registro da janela
 
 | Campo | Valor |

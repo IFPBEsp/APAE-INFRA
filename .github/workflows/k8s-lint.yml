@@ -33,9 +33,14 @@ jobs:
         kubernetes/apae-geral/overlays/prod
         kubernetes/gestao-escolar/overlays/prod
         kubernetes/site-comemorativo/overlays/prod
+        kubernetes/apae-atendimento/overlays/cutover
+        kubernetes/apae-geral/overlays/cutover
+        kubernetes/gestao-escolar/overlays/cutover
+        kubernetes/site-comemorativo/overlays/cutover
         kubernetes/infra
         kubernetes/infra/postgresql/base
         kubernetes/infra/postgresql/overlays/cluster
+        kubernetes/infra/postgresql/overlays/client-trust
         kubernetes/infra/postgresql/overlays/access
         kubernetes/infra/nginx-gateway-tls/staging
         kubernetes/infra/nginx-gateway-tls/production

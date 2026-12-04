@@ -3,6 +3,7 @@ kind: Kustomization
 namespace: apae-prod
 resources:
 - ../../base
+- api-sealedsecret.yaml
 replicas:
 - name: apae
   count: 0
@@ -19,3 +20,4 @@ components:
 - ../../components/gateway-access
 patches:
 - path: runtime-config.yaml
+- path: database-ca.yaml

@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgresql
+spec:
+  template:
+    spec:
+      containers:
+        - name: postgres
+          args:
+            - postgres
+            - -c
+            - hba_file=/etc/postgresql/auth/pg_hba.conf
+            - -c
+            - ident_file=/etc/postgresql/auth/pg_ident.conf
+            - -c
+            - password_encryption=scram-sha-256
+            - -c
+            - shared_buffers=64MB
+            - -c
+            - max_connections=40
+            - -c
+            - dynamic_shared_memory_type=mmap
+            - -c
+            - unix_socket_directories=/var/run/postgresql
+            - -c
+            - ssl=on
+            - -c
+            - ssl_cert_file=/etc/postgresql/tls/tls.crt
+            - -c
+            - ssl_key_file=/etc/postgresql/tls/tls.key
+          volumeMounts:
+            - name: server-tls
+              mountPath: /etc/postgresql/tls
+              readOnly: true
+      volumes:
+        - name: server-tls
+          secret:
+            secretName: postgresql-server-tls
+            defaultMode: 0640
