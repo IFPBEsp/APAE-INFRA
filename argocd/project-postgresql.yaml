@@ -1,0 +1,29 @@
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: apae-postgresql
+  namespace: argocd
+spec:
+  description: PostgreSQL compartilhado da APAE
+  sourceRepos:
+    - https://github.com/IFPBEsp/APAE-INFRA.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: apae-data
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ConfigMap
+    - group: ""
+      kind: PersistentVolumeClaim
+    - group: ""
+      kind: Service
+    - group: apps
+      kind: StatefulSet
+    - group: bitnami.com
+      kind: SealedSecret
+    - group: networking.k8s.io
+      kind: NetworkPolicy
+  orphanedResources:
+    warn: true

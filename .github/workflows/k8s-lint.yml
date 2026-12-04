@@ -32,6 +32,8 @@ jobs:
         kubernetes/gestao-escolar/overlays/prod
         kubernetes/site-comemorativo/overlays/prod
         kubernetes/infra
+        kubernetes/infra/postgresql/base
+        kubernetes/infra/postgresql/overlays/cluster
         kubernetes/infra/nginx-gateway-tls/staging
         kubernetes/infra/nginx-gateway-tls/production
         kubernetes/sealed-secrets/base

@@ -18,11 +18,13 @@
       }}
   loop:
     - namespaces.yaml
+    - postgresql-bootstrap.yaml
     - project.yaml
     - project-infra.yaml
     - project-gateway.yaml
     - project-cert-manager.yaml
     - project-sealed-secrets.yaml
+    - project-postgresql.yaml
     - app-of-apps.yaml
     - infra/sealed-secrets.yaml
   register: argocd_bootstrap_apply

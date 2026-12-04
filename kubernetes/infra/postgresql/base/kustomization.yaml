@@ -1,0 +1,13 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - networkpolicy.yaml
+  - pvc.yaml
+  - service.yaml
+  - statefulset.yaml
+configMapGenerator:
+  - name: postgresql-auth
+    files:
+      - pg_hba.conf
+      - pg_ident.conf
