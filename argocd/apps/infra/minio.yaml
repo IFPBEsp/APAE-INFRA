@@ -8,7 +8,7 @@ spec:
   project: apae-minio
   source:
     repoURL: https://github.com/IFPBEsp/APAE-INFRA.git
-    targetRevision: main
+    targetRevision: deploy/k3s-cutover-169
     path: kubernetes/minio/production
   destination:
     server: https://kubernetes.default.svc
