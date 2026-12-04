@@ -41,8 +41,8 @@ quatro commits foi encontrado na revisão da INFRA consultada.
 ## Integração candidata da #169
 
 O PR do corte integra os heads `725abc5` (PostgreSQL #199),
-`65dc3d7` (MinIO #203) e `e72bac6` (políticas #182, incluindo #180 e
-#190). As resoluções de conflito preservam o bootstrap de PostgreSQL,
+`65dc3d7` (MinIO #203) e `e72bac6` (políticas #182, incluindo as revisões #180
+e #190). As resoluções de conflito preservam o bootstrap de PostgreSQL,
 MinIO e SealedSecrets, a sincronização manual e os
 overlays de release. As rotas e políticas de entrada dos produtos
 foram reutilizadas em `apae-prod`. O acesso ao PostgreSQL tem
@@ -74,7 +74,6 @@ O servidor Kubernetes da VPS aceitou em dry-run os overlays de
 produção, o Gateway e suas políticas, PostgreSQL, a política de
 acesso aos produtos e MinIO. Os 115 testes locais passaram com
 Kustomize v5.8.1.
-
 
 A consulta de leitura anônima das sete imagens no GHCR retornou
 HTTP 401. A conta usada no GitHub não tinha o escopo `read:packages`.
