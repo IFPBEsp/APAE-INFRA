@@ -1,2 +1,9 @@
 b585283eb32fae15cb105bfd1b6c42c89dba8de7:kubernetes/apae-geral/overlays/dev/api-sealedsecret.yaml:generic-api-key:10
 b585283eb32fae15cb105bfd1b6c42c89dba8de7:kubernetes/apae-geral/overlays/dev/api-sealedsecret.yaml:generic-api-key:11
+1e77fda2ef218b89d433d19e7cc954f3eee0ecca:kubernetes/minio/production/minio-admin-sealedsecret.yaml:generic-api-key:9
+1e77fda2ef218b89d433d19e7cc954f3eee0ecca:kubernetes/minio/production/minio-iam-apae-atendimento-sealedsecret.yaml:generic-api-key:10
+1e77fda2ef218b89d433d19e7cc954f3eee0ecca:kubernetes/minio/production/minio-iam-apae-atendimento-sealedsecret.yaml:generic-api-key:9
+1e77fda2ef218b89d433d19e7cc954f3eee0ecca:kubernetes/minio/production/minio-iam-apae-geral-sealedsecret.yaml:generic-api-key:10
+1e77fda2ef218b89d433d19e7cc954f3eee0ecca:kubernetes/minio/production/minio-iam-apae-geral-sealedsecret.yaml:generic-api-key:9
+1e77fda2ef218b89d433d19e7cc954f3eee0ecca:kubernetes/minio/production/minio-iam-apae-gestao-escolar-sealedsecret.yaml:generic-api-key:10
+1e77fda2ef218b89d433d19e7cc954f3eee0ecca:kubernetes/minio/production/minio-iam-apae-gestao-escolar-sealedsecret.yaml:generic-api-key:9

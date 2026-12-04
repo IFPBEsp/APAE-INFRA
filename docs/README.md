@@ -4,6 +4,7 @@
 
 - [Plano, checklist e evidências do corte definitivo para o k3s](cutover/README.md)
 - [Estratégia de backup e recuperação da VPS e aplicações](backup/README.md)
+- [MinIO compartilhado no k3s](minio/README.md)
 - [Validação de capacidade e orçamento da VPS](capacidade/01-orcamento-e-capacidade-vps.md)
 - [Relatório de cenários e limitações de capacidade da VPS](capacidade/02-relatorio-cenarios-e-recomendacoes.md)
 - [PostgreSQL compartilhado no k3s](postgresql/README.md)
