@@ -332,7 +332,7 @@ jobs:
               "pnpm-version": "" if has_pnpm_field else "10",
               "report-path": rel(report_dir),
               "results-path": rel(results_dir),
-              "blob-path": rel(target / ".playwright-blob-report"),
+              "blob-path": rel(target / "playwright-blob-report"),
           }
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
@@ -563,8 +563,8 @@ jobs:
 
       - name: Merge into HTML report
         shell: bash
-        working-directory: ${{ runner.temp }}/playwright-merge
         env:
+          MERGE_DIR: ${{ runner.temp }}/playwright-merge
           PLAYWRIGHT_VERSION: ${{ needs.e2e.outputs.playwright-version }}
           PLAYWRIGHT_HTML_OPEN: never
           npm_config_ignore_scripts: "true"
@@ -575,6 +575,10 @@ jobs:
             echo "::error::Versão do Playwright indisponível; nenhum shard chegou a instalar as dependências."
             exit 1
           fi
+
+          # O diretório só existe se o download encontrou algum blob report.
+          mkdir -p "$MERGE_DIR"
+          cd "$MERGE_DIR"
 
           if ! compgen -G "blob-reports/*.zip" > /dev/null; then
             echo "::error::Nenhum blob report encontrado para mesclar."
