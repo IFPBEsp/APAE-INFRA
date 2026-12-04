@@ -5,7 +5,7 @@ HTTPS da [#112](tls-gateway.md) e os Services das
 [Applications da #92](validacao-applications-overlays.md). O hostname
 temporário é `apae-143-95-170-25.sslip.io`.
 
-## Matriz de roteamento
+## Matriz de roteamento do ensaio da #113
 
 | Host | Prefixo HTTPS | HTTPRoute em `apae-dev` | Service em `apae-dev` | Path entregue |
 | --- | --- | --- | --- | --- |
@@ -16,8 +16,10 @@ temporário é `apae-143-95-170-25.sslip.io`.
 | `apae-143-95-170-25.sslip.io` | `/atendimento`, incluindo `/atendimento/api/*` | `apae-atendimento` (overlay `dev-public`) | `atendimento-app:3000` | Integral até o Next.js |
 
 As rotas usam `parentRefs` para `nginx-gateway/apae-gateway`, seção `https`.
-O listener autoriza HTTPRoutes por meio do label de nome do namespace
-`apae-dev`. Os Services estão no namespace das respectivas rotas, portanto
+O ensaio da #113 autorizou o namespace `apae-dev` no listener HTTPS.
+A [#169](../cutover/README.md) prepara o listener para aceitar `apae-prod`
+no corte e reutiliza as mesmas rotas e controles de acesso. Os Services
+estão no namespace das respectivas rotas, portanto
 as referências aos backends são locais. O listener HTTP continua com o
 redirect para HTTPS e o desafio ACME da #112.
 
@@ -46,7 +48,7 @@ redirect para HTTPS e o desafio ACME da #112.
   [#450](https://github.com/IFPBEsp/APAE-atendimento/issues/450),
   [#451](https://github.com/IFPBEsp/APAE-atendimento/issues/451).
 
-## Revisão e sincronização GitOps
+## Procedimento de ensaio da #113
 
 1. Revisar o PR e os checks de lint e GitOps. Os testes renderizam os overlays
    das Applications e conferem hostname, listener, regras de prefixo,

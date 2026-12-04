@@ -38,6 +38,44 @@ quatro commits foi encontrado na revisão da INFRA consultada.
 | [Contingência #181](https://github.com/IFPBEsp/APAE-INFRA/pull/181) | Revisão requerida. |
 | [Recuperação #108](https://github.com/IFPBEsp/APAE-INFRA/issues/108), [alertas #116](https://github.com/IFPBEsp/APAE-INFRA/issues/116) e [sondas #164](https://github.com/IFPBEsp/APAE-INFRA/issues/164) | Issues abertas na coleta. |
 
+## Integração candidata da #169
+
+O PR do corte integra os heads `725abc5` (PostgreSQL #199),
+`65dc3d7` (MinIO #203) e `e72bac6` (políticas #182, incluindo #180 e
+#190). As resoluções de conflito preservam o bootstrap de PostgreSQL,
+MinIO e SealedSecrets, a sincronização manual e os
+overlays de release. As rotas e políticas de entrada dos produtos
+foram reutilizadas em `apae-prod`. O acesso ao PostgreSQL tem
+sincronização separada da restauração.
+
+O PostgreSQL de origem foi restaurado novamente na VPS em um
+namespace descartável protegido por NetworkPolicy e armazenamento
+`emptyDir`. A comparação confirmou DDL, owners, ACLs, extensões,
+atributos das roles, contagens, conteúdo das tabelas e sequências.
+O namespace e os dumps do ensaio foram removidos. O banco `apae`
+ainda estava ausente no destino de produção após o ensaio.
+
+A conferência S3 releu 36 objetos (6.159.525 bytes) em 10 buckets
+do MinIO compartilhado e comparou conteúdo, metadados e tags com
+o k3s. Nenhum objeto foi copiado nessa conferência. O manifesto
+restrito ficou na VPS com prefixo `20261204T004907Z-`. Os nove
+objetos dos binds legados permanecem cobertos pelo ensaio anterior
+da #168. A conferência S3 e o restore descartável ocorreram em
+momentos distintos. A captura final ainda precisa congelar as duas
+origens e reconciliar as referências no mesmo ponto.
+
+O servidor Kubernetes da VPS aceitou em dry-run os overlays de
+produção, o Gateway e suas políticas, PostgreSQL, a política de
+acesso aos produtos e MinIO. Os 115 testes locais passaram com
+Kustomize v5.8.1.
+
+
+A consulta de leitura anônima das sete imagens no GHCR retornou
+HTTP 401. A conta usada no GitHub não tinha o escopo `read:packages`.
+O histórico de Actions continuava sem um build bem-sucedido para os
+SHAs registrados. A VPS também não tinha os arquivos de credenciais e
+os hooks de pausa e retomada do backup definidos na #108.
+
 ## Registro da janela
 
 | Campo | Valor |

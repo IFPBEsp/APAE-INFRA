@@ -60,6 +60,46 @@ Referências dos procedimentos de dados e publicação:
 - [Backup e recuperação na #108](https://github.com/IFPBEsp/APAE-INFRA/issues/108)
 - [Homologação, promoção e rollback de imagens](../workflows/releases-gitops.md)
 
+## Sequência de sincronização e configuração
+
+Para ensaiar os PRs em conjunto, fixe o SHA da revisão candidata nas
+sincronizações manuais do ArgoCD e registre-o no [registro](registro.md).
+A revisão final deve entrar na `main` da INFRA para reconciliação regular.
+A raiz registra as Applications. Sincronize `postgresql` e `minio` antes
+do restore. Mantenha `postgresql-access` fora da sincronização até concluir
+a comparação do banco restaurado com a origem, aplicar as permissões e
+validar SCRAM e TLS. Essa Application permite TCP/5432 em `apae-data`
+somente a partir dos quatro runtimes de `apae-prod` e dos Jobs de migration
+identificados pelo label `app.kubernetes.io/component: database-migration`.
+
+Os overlays de produção referenciam os seguintes Secrets. Gere os
+SealedSecrets estritos no namespace `apae-prod` com os mesmos nomes.
+Use as roles de runtime do PostgreSQL, as credenciais IAM restritas de
+cada bucket e as chaves de sessão correspondentes. As variáveis de
+endereço interno dos backends Java vêm de seus ConfigMaps.
+
+| Secret | Chaves de configuração do produto |
+| --- | --- |
+| `api-secrets` | `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_PUBLIC_URL` |
+| `atendimento-secrets` | `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `JWT_EXPIRATION`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `MINIO_EXTERNAL_ENDPOINT` |
+| `gestao-escolar-backend-secrets` | `DATASOURCE_USERNAME`, `DATASOURCE_PASSWORD`, `JWT_SECRET`, `JWT_EXPIRATION`, `ADMIN_EMAIL`, `ADMIN_PASS`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` |
+| `site-comemorativo-secrets` | `DATABASE_URL`, `JWT_SECRET` |
+
+Para o Site, `DATABASE_URL` deve usar o Service PostgreSQL do cluster,
+banco `apae` e schema `site_comemorativo`. No Atendimento, preencha
+`MINIO_ROOT_USER` e `MINIO_ROOT_PASSWORD` com a identidade IAM restrita
+apesar dos nomes usados pelo código. Valide as origens externas S3 das
+URLs assinadas com o produto antes de liberar documentos.
+
+Sincronize os produtos e as políticas `nginx-http-policies-prod` e
+`nginx-http-policies-atendimento-prod` sob manutenção. Valide Services,
+EndpointSlices e permissões antes de sincronizar `nginx-gateway`. A
+sincronização do Gateway muda o listener HTTPS compartilhado para
+`apae-prod`. Valide então `Accepted` e `ResolvedRefs` das quatro rotas
+com a geração corrente e execute as verificações externas da matriz.
+Mantenha as réplicas em zero até registrar as imagens, credenciais e
+migrations da primeira ativação.
+
 ## Execução e decisões
 
 | Ordem | Ação | Evidência e decisão |
