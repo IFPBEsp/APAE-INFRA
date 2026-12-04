@@ -31,7 +31,7 @@ locals {
     "blocked"   = { color = "000000", description = "Impedido por dependência externa" }
   }
 
-  all_labels = merge(local.default_labels, var.custom_labels)
+  all_labels = merge(var.manage_default_labels ? local.default_labels : {}, var.custom_labels)
 }
 
 resource "github_issue_label" "labels" {
@@ -42,17 +42,37 @@ resource "github_issue_label" "labels" {
   description = each.value.description
 }
 
+locals {
+  # Padrões do módulo (política do APAE-INFRA) completados pelos ajustes por branch.
+  # coalesce ignora null, então false informado explicitamente é preservado.
+  branch_protection = {
+    for branch in var.protected_branches : branch => {
+      enforce_admins                  = coalesce(try(var.branch_protection_settings[branch].enforce_admins, null), true)
+      require_pull_request_reviews    = coalesce(try(var.branch_protection_settings[branch].require_pull_request_reviews, null), true)
+      required_approving_review_count = coalesce(try(var.branch_protection_settings[branch].required_approving_review_count, null), var.required_approving_review_count)
+      dismiss_stale_reviews           = coalesce(try(var.branch_protection_settings[branch].dismiss_stale_reviews, null), true)
+      require_last_push_approval      = coalesce(try(var.branch_protection_settings[branch].require_last_push_approval, null), false)
+      require_conversation_resolution = coalesce(try(var.branch_protection_settings[branch].require_conversation_resolution, null), false)
+    }
+  }
+}
+
 resource "github_branch_protection" "protection" {
   for_each      = toset(var.protected_branches)
   repository_id = data.github_repository.repo.node_id
   pattern       = each.key
 
-  enforce_admins = true
+  enforce_admins                  = local.branch_protection[each.key].enforce_admins
+  require_conversation_resolution = local.branch_protection[each.key].require_conversation_resolution
 
-  required_pull_request_reviews {
-    dismiss_stale_reviews           = true
-    required_approving_review_count = var.required_approving_review_count
-    require_code_owner_reviews      = false
+  dynamic "required_pull_request_reviews" {
+    for_each = local.branch_protection[each.key].require_pull_request_reviews ? [local.branch_protection[each.key]] : []
+    content {
+      dismiss_stale_reviews           = required_pull_request_reviews.value.dismiss_stale_reviews
+      required_approving_review_count = required_pull_request_reviews.value.required_approving_review_count
+      require_code_owner_reviews      = false
+      require_last_push_approval      = required_pull_request_reviews.value.require_last_push_approval
+    }
   }
 
   dynamic "required_status_checks" {
@@ -78,14 +98,19 @@ locals {
     for settings in values(local.environment_protection) : settings.reviewer_users
   ]))
 
-  environment_deployment_branches = merge([
-    for name, settings in local.environment_protection : {
-      for pattern in settings.deployment_branches : "${name}:${pattern}" => {
-        environment = name
-        pattern     = pattern
-      }
-    }
-  ]...)
+  # flatten evita o merge() de lista vazia, que falha quando nenhum
+  # environment restringe branches.
+  environment_deployment_branches = {
+    for item in flatten([
+      for name, settings in local.environment_protection : [
+        for pattern in settings.deployment_branches : {
+          key         = "${name}:${pattern}"
+          environment = name
+          pattern     = pattern
+        }
+      ]
+    ]) : item.key => { environment = item.environment, pattern = item.pattern }
+  }
 }
 
 # Os revisores são informados por login; a API de environments exige o ID numérico.
@@ -102,8 +127,9 @@ resource "github_repository_environment" "environments" {
   prevent_self_review = try(local.environment_protection[each.key].prevent_self_review, null)
   can_admins_bypass   = try(local.environment_protection[each.key].can_admins_bypass, null)
 
+  # Sem revisores, o bloco é omitido para não criar uma regra vazia.
   dynamic "reviewers" {
-    for_each = contains(keys(local.environment_protection), each.key) ? [local.environment_protection[each.key]] : []
+    for_each = length(try(local.environment_protection[each.key].reviewer_users, [])) > 0 ? [local.environment_protection[each.key]] : []
     content {
       users = [for login in reviewers.value.reviewer_users : data.github_user.environment_reviewers[login].id]
     }
