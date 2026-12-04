@@ -11,3 +11,7 @@ spec:
       containers:
       - name: site-comemorativo
         imagePullPolicy: Never
+        resources:
+          requests:
+            cpu: 50m
+      enableServiceLinks: false
