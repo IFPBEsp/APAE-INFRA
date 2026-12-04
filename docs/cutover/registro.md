@@ -101,8 +101,9 @@ O build do frontend da Gestão Escolar incluiu o `jest.setup.ts` da
 própria main no contexto Docker. O `.dockerignore` da revisão excluía
 esse arquivo e o Next.js falhava ao validar os tipos de Jest. A
 checagem TypeScript foi mantida. O backend do Geral usa o contrato
-de buckets UUID da main, com IAM limitado ao formato dos buckets
-desse produto e sem acesso aos buckets dos demais.
+de buckets UUID da main. O IAM reserva nomes com quatro hífens
+para os buckets por proprietário do Geral e mantém separados os
+buckets fixos dos demais produtos.
 
 O conjunto `20261204T204351Z-huBLM5` capturou PostgreSQL e MinIO no mesmo
 período sem escrita. A restauração do PostgreSQL em `apae-data` conferiu
