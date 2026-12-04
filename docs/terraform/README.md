@@ -73,6 +73,7 @@ Esses assuntos podem ser derivados da decisão arquitetural, mas devem ser trata
 Fora do estudo da issue #59:
 
 - [`07-analise-estatica-e-excecoes.md`](./07-analise-estatica-e-excecoes.md): TFLint e Trivy nos PRs e como tratar exceções (issue #85).
+- [`08-repositorios-de-aplicacao.md`](./08-repositorios-de-aplicacao.md): labels, proteções e environments dos repositórios de aplicação no módulo `github-repo-config` (issue #161).
 
 ## Resultado esperado
 
