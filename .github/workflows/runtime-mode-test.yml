@@ -1,0 +1,80 @@
+name: Runtime Mode Behaviour Tests
+  pull_request:
+    paths:
+      - 'ansible/roles/runtime_mode/**'
+      - 'ansible/playbooks/activate-compose.yml'
+      - 'ansible/playbooks/activate-cluster.yml'
+      - 'ansible/inventories/production/group_vars/**'
+      - 'ansible/ansible.cfg'
+      - 'ansible/requirements.txt'
+      - 'tests/test_runtime_mode.py'
+      - 'tests/runtime_mode/**'
+      - '.github/workflows/runtime-mode-test.yml'
+  push:
+    branches:
+      - dev
+      - main
+    paths:
+      - 'ansible/roles/runtime_mode/**'
+      - 'ansible/playbooks/activate-compose.yml'
+      - 'ansible/playbooks/activate-cluster.yml'
+      - 'ansible/inventories/production/group_vars/**'
+      - 'ansible/ansible.cfg'
+      - 'ansible/requirements.txt'
+      - 'tests/test_runtime_mode.py'
+      - 'tests/runtime_mode/**'
+      - '.github/workflows/runtime-mode-test.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runtime-mode-test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Runtime mode behaviour
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned ansible-core
+        run: |
+          set -euo pipefail
+          ansible_core="$(grep -E '^ansible-core==' ansible/requirements.txt)"
+          python3 -m venv "$RUNNER_TEMP/runtime-mode-tests"
+          "$RUNNER_TEMP/runtime-mode-tests/bin/pip" install --disable-pip-version-check \
+            "$ansible_core" 'PyYAML==6.0.3'
+
+      - name: Run behaviour tests
+        env:
+          RUNTIME_MODE_TESTS_REQUIRED: "1"
+          RUNTIME_MODE_TEST_LOG_DIR: ${{ runner.temp }}/runtime-mode-logs
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/runtime-mode-tests/bin/python" -m unittest tests.test_runtime_mode -v
+
+      - name: Upload sanitized logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runtime-mode-test-logs
+          path: ${{ runner.temp }}/runtime-mode-logs
+          if-no-files-found: warn
+          retention-days: 14
