@@ -13,3 +13,8 @@ images:
   newTag: unpublished
 - name: ghcr.io/ifpbesp/apae-gestao-escolar-frontend
   newTag: unpublished
+components:
+- ../../components/gateway-access
+patches:
+- path: runtime-config.yaml
+- path: runtime-secret-ref.yaml

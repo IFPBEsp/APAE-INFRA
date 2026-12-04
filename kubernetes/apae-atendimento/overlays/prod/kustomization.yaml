@@ -13,3 +13,10 @@ images:
   newTag: unpublished
 - name: ghcr.io/ifpbesp/apae-atendimento-frontend
   newTag: unpublished
+components:
+- ../../components/gateway-access
+- ../../components/multipart-limit
+- ../../components/public-route
+patches:
+- path: runtime-config.yaml
+- path: runtime-secret-ref.yaml

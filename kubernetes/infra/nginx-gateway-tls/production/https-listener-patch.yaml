@@ -17,7 +17,7 @@
         from: Selector
         selector:
           matchLabels:
-            kubernetes.io/metadata.name: apae-dev
+            kubernetes.io/metadata.name: apae-prod
       kinds:
         - group: gateway.networking.k8s.io
           kind: HTTPRoute

@@ -9,3 +9,7 @@ replicas:
 images:
 - name: ghcr.io/ifpbesp/apae-site-comemorativo
   newTag: unpublished
+components:
+- ../../components/gateway-access
+patches:
+- path: runtime-secret-ref.yaml
