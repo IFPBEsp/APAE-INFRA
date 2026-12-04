@@ -48,6 +48,12 @@ overlays de release. As rotas e políticas de entrada dos produtos
 foram reutilizadas em `apae-prod`. O acesso ao PostgreSQL tem
 sincronização separada da restauração.
 
+A adaptação do bucket fixo do Geral foi publicada no
+[APAE #1256](https://github.com/IFPBEsp/APAE/pull/1256).
+A alteração compilou sobre a `main` observada e passou nos 16 testes
+selecionados da API sobre a base `dev`. A imagem a promover terá
+de incluir a adaptação para usar `MINIO_BUCKET=apae-geral`.
+
 O PostgreSQL de origem foi restaurado novamente na VPS em um
 namespace descartável protegido por NetworkPolicy e armazenamento
 `emptyDir`. A comparação confirmou DDL, owners, ACLs, extensões,
