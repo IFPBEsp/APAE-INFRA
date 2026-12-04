@@ -1,0 +1,18 @@
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: postgresql
+  namespace: argocd
+spec:
+  project: apae-postgresql
+  source:
+    repoURL: https://github.com/IFPBEsp/APAE-INFRA.git
+    targetRevision: main
+    path: kubernetes/infra/postgresql/overlays/cluster
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: apae-data
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=false

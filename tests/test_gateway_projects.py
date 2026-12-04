@@ -34,6 +34,7 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
         self.infra = load('argocd/project-infra.yaml')
         self.gateway = load('argocd/project-gateway.yaml')
         self.cert_manager = load('argocd/project-cert-manager.yaml')
+        self.postgresql = load('argocd/project-postgresql.yaml')
 
     def test_root_can_register_applications_but_cannot_deploy_workloads(self):
         spec = self.infra['spec']
@@ -68,6 +69,7 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
             'nginx-gateway-fabric': self.gateway,
             'nginx-gateway': self.gateway,
             'cert-manager': self.cert_manager,
+            'postgresql': self.postgresql,
         }
         applications = sorted((ROOT / 'argocd/apps/infra').glob('*.yaml'))
         self.assertEqual({path.stem for path in applications}, set(expected_projects))
@@ -119,7 +121,8 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
     def test_bootstrap_applies_projects_before_the_root(self):
         tasks = load('ansible/roles/argocd_bootstrap/tasks/bootstrap.yml')
         bootstrap = next(task for task in tasks if 'loop' in task)['loop']
-        for project in ('project-infra.yaml', 'project-gateway.yaml', 'project-cert-manager.yaml'):
+        for project in ('project-infra.yaml', 'project-gateway.yaml', 'project-cert-manager.yaml',
+                        'postgresql-bootstrap.yaml', 'project-postgresql.yaml'):
             self.assertLess(bootstrap.index(project), bootstrap.index('app-of-apps.yaml'))
 
 
