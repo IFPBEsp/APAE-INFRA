@@ -4,6 +4,10 @@ namespace: apae-dev
 resources:
 - ../../base
 - api-sealedsecret.yaml
+- networkpolicy-api.yaml
+- networkpolicy-apae.yaml
+- networkpolicy-management-app.yaml
+- httproute.yaml
 replicas:
 - name: apae
   count: 0
