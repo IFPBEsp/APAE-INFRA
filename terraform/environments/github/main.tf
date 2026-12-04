@@ -24,13 +24,5 @@ module "apae_infra" {
   }
 }
 
-# No futuro, basta descomentar para padronizar os demais repositórios da APAE:
-# module "apae_backend" {
-#   source          = "../../modules/github-repo-config"
-#   repository_name = "APAE-BACKEND"
-# }
-
-# module "apae_frontend" {
-#   source          = "../../modules/github-repo-config"
-#   repository_name = "APAE-FRONTEND"
-# }
+# Os repositórios de aplicação (APAE, APAE-atendimento, APAE-gestao-escolar e
+# apae-site-comemorativo) estão em produtos.tf.
