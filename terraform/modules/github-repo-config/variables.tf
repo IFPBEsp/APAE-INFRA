@@ -24,6 +24,34 @@ variable "required_approving_review_count" {
   default     = 1
 }
 
+variable "branch_protection_settings" {
+  description = <<-EOT
+    Ajustes da proteção clássica por branch, indexados pelo nome (que precisa constar em `protected_branches`).
+    Campos omitidos usam o padrão do módulo, que reproduz a política do APAE-INFRA.
+    - enforce_admins: aplica as regras também aos administradores (padrão: true).
+    - require_pull_request_reviews: declara o bloco de revisão obrigatória (padrão: true).
+      Use false quando a revisão é exigida por um ruleset do repositório, para não duplicá-la.
+    - required_approving_review_count: aprovações exigidas (padrão: var.required_approving_review_count).
+    - dismiss_stale_reviews: descarta aprovações após novos commits (padrão: true).
+    - require_last_push_approval: exige aprovação de quem não fez o último push (padrão: false).
+    - require_conversation_resolution: exige discussões resolvidas antes do merge (padrão: false).
+  EOT
+  type = map(object({
+    enforce_admins                  = optional(bool)
+    require_pull_request_reviews    = optional(bool)
+    required_approving_review_count = optional(number)
+    dismiss_stale_reviews           = optional(bool)
+    require_last_push_approval      = optional(bool)
+    require_conversation_resolution = optional(bool)
+  }))
+  default = {}
+
+  validation {
+    condition     = alltrue([for name in keys(var.branch_protection_settings) : contains(var.protected_branches, name)])
+    error_message = "Toda chave de branch_protection_settings precisa constar em protected_branches."
+  }
+}
+
 variable "environments" {
   description = "Lista de environments a serem criados no repositório"
   type        = list(string)
@@ -33,8 +61,10 @@ variable "environments" {
 variable "environment_protection" {
   description = <<-EOT
     Regras de proteção por environment, indexadas pelo nome (que precisa constar em `environments`).
-    - reviewer_users: logins que podem aprovar o deployment (máximo de 6).
-    - prevent_self_review: impede que quem disparou a execução a aprove.
+    - reviewer_users: logins que podem aprovar o deployment (0 a 6). Vazio não cria a regra
+      de revisores, para environments que só restringem branches (ex.: gitops-dispatch).
+    - prevent_self_review: impede que quem disparou a execução a aprove. Sem revisores, use false,
+      que é o valor que a API devolve nesse caso.
     - can_admins_bypass: permite que administradores ignorem as regras.
     - deployment_branches: padrões de branch autorizados a fazer deploy; vazio mantém qualquer branch.
   EOT
@@ -54,17 +84,35 @@ variable "environment_protection" {
   validation {
     condition = alltrue([
       for settings in values(var.environment_protection) :
-      length(settings.reviewer_users) >= 1 && length(settings.reviewer_users) <= 6
+      length(settings.reviewer_users) <= 6
     ])
-    error_message = "Cada environment protegido precisa de 1 a 6 revisores em reviewer_users."
+    error_message = "Cada environment aceita no máximo 6 revisores em reviewer_users."
   }
+
+  validation {
+    condition = alltrue([
+      for settings in values(var.environment_protection) :
+      length(settings.reviewer_users) > 0 || !settings.prevent_self_review
+    ])
+    error_message = "prevent_self_review só pode ser true quando há revisores em reviewer_users."
+  }
+}
+
+variable "manage_default_labels" {
+  description = <<-EOT
+    Gerencia o catálogo padrão de labels do APAE-INFRA (Fibonacci e tipos de tarefa).
+    Use false em repositórios que já têm labels próprias: o catálogo padrão sobrescreveria
+    cor e descrição das labels importadas e criaria labels que o time não usa.
+  EOT
+  type        = bool
+  default     = true
 }
 
 variable "custom_labels" {
   description = "Labels adicionais específicas que queira passar além das padrão"
   type = map(object({
     color       = string
-    description = string
+    description = optional(string, "")
   }))
   default = {}
 }
