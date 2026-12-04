@@ -80,16 +80,19 @@ endereço interno dos backends Java vêm de seus ConfigMaps.
 
 | Secret | Chaves de configuração do produto |
 | --- | --- |
-| `api-secrets` | `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_PUBLIC_URL` |
-| `atendimento-secrets` | `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `JWT_EXPIRATION`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `MINIO_EXTERNAL_ENDPOINT` |
+| `api-secrets` | `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` |
+| `atendimento-secrets` | `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `JWT_EXPIRATION`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` |
 | `gestao-escolar-backend-secrets` | `DATASOURCE_USERNAME`, `DATASOURCE_PASSWORD`, `JWT_SECRET`, `JWT_EXPIRATION`, `ADMIN_EMAIL`, `ADMIN_PASS`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` |
 | `site-comemorativo-secrets` | `DATABASE_URL`, `JWT_SECRET` |
 
 Para o Site, `DATABASE_URL` deve usar o Service PostgreSQL do cluster,
 banco `apae` e schema `site_comemorativo`. No Atendimento, preencha
 `MINIO_ROOT_USER` e `MINIO_ROOT_PASSWORD` com a identidade IAM restrita
-apesar dos nomes usados pelo código. Valide as origens externas S3 das
-URLs assinadas com o produto antes de liberar documentos.
+como campos internos do Secret. O Deployment projeta os valores nas
+variáveis `S3_ACCESS_KEY` e `S3_SECRET_KEY` da revisão em produção.
+As URLs assinadas usam o listener HTTPS S3, com operações públicas
+limitadas a GET e HEAD. O certificado interno do PostgreSQL deve
+ser rotacionado antes de expirar, com nova CA de cliente se necessário.
 
 Sincronize os produtos e as políticas `nginx-http-policies-prod` e
 `nginx-http-policies-atendimento-prod` sob manutenção. Valide Services,
