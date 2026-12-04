@@ -125,6 +125,24 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
                         'project-minio.yaml', 'infra/local-path-retain.yaml'):
             self.assertLess(bootstrap.index(project), bootstrap.index('app-of-apps.yaml'))
 
+    def test_minio_root_is_limited_to_volume_initialization(self):
+        pod = load('kubernetes/minio/production/deployment.yaml')['spec']['template']['spec']
+        self.assertEqual(pod['securityContext']['runAsUser'], 1000)
+        self.assertTrue(pod['securityContext']['runAsNonRoot'])
+        for container in pod['containers']:
+            security = container['securityContext']
+            self.assertTrue(security.get('runAsNonRoot', True))
+            self.assertNotEqual(security.get('runAsUser', 1000), 0)
+        [init] = pod['initContainers']
+        self.assertEqual(init['name'], 'data-permissions')
+        self.assertEqual(init['volumeMounts'], [{'name': 'data', 'mountPath': '/data'}])
+        security = init['securityContext']
+        self.assertEqual(security['runAsUser'], 0)
+        self.assertFalse(security['allowPrivilegeEscalation'])
+        self.assertFalse(security.get('privileged', False))
+        self.assertTrue(security['readOnlyRootFilesystem'])
+        self.assertEqual(security['capabilities'], {'drop': ['ALL'], 'add': ['CHOWN', 'FOWNER']})
+
 
 if __name__ == '__main__':
     unittest.main()

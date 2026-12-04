@@ -3,6 +3,10 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: minio
+  annotations:
+    ignore-check.kube-linter.io/run-as-non-root: >-
+      Apenas o init container data-permissions usa UID 0 para ajustar o
+      diretório do PVC local-path. O servidor MinIO executa como UID 1000.
 spec:
   replicas: 1
   strategy:
