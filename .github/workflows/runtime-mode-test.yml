@@ -1,4 +1,5 @@
 name: Runtime Mode Behaviour Tests
+on:
   pull_request:
     paths:
       - 'ansible/roles/runtime_mode/**'
