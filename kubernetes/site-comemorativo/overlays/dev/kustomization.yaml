@@ -9,3 +9,5 @@ replicas:
 images:
 - name: ghcr.io/ifpbesp/apae-site-comemorativo
   newTag: dev
+components:
+- ../../components/gateway-access

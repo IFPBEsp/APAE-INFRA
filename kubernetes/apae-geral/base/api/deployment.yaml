@@ -32,14 +32,14 @@ spec:
 
           startupProbe:
             httpGet:
-              path: /apae-geral/actuator/health
+              path: /apae-geral/api/actuator/health/liveness
               port: http
             periodSeconds: 10
             failureThreshold: 30
 
           readinessProbe:
             httpGet:
-              path: /apae-geral/actuator/health
+              path: /apae-geral/api/actuator/health/readiness
               port: http
             periodSeconds: 10
             timeoutSeconds: 3
@@ -47,7 +47,7 @@ spec:
 
           livenessProbe:
             httpGet:
-              path: /apae-geral/actuator/health
+              path: /apae-geral/api/actuator/health/liveness
               port: http
             periodSeconds: 30
             timeoutSeconds: 5
@@ -57,6 +57,10 @@ spec:
             runAsUser: 65532
             runAsGroup: 65532
 
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+
           resources:
             requests:
               cpu: 100m
@@ -64,3 +68,7 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 192Mi

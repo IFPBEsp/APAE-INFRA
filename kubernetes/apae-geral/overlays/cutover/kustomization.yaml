@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: apae-prod
+resources:
+- ../prod
+images:
+- name: ghcr.io/ifpbesp/apae-geral-backend
+  newName: docker.io/apae-local/apae-geral-backend
+  digest: sha256:34fa394dcf1ff0c22ffe2031d94b5b08ffa5735dd4678bf29b071309e3d01468
+- name: ghcr.io/ifpbesp/apae-geral-frontend
+  newName: docker.io/apae-local/apae-geral-frontend
+  digest: sha256:d847573c67c51d317fef0a8ce25e8acc5c87058df87466cfa3e42ba9336d8838
+replicas:
+- name: api
+  count: 1
+- name: apae
+  count: 1
+patches:
+- path: local-images.yaml
