@@ -46,6 +46,9 @@ Todos os inputs são declarados em `workflow_call` e devem ser informados atrav�
 | `target` | Não | `string` | vazio | Stage alvo do Dockerfile. |
 | `scan-severity` | Não | `string` | `HIGH,CRITICAL` | Severidades que bloqueiam a promoção. |
 
+> [!NOTE]
+> O scanner Trivy é executado com `ignore-unfixed: true`. Com a configuração atual, a promoção da imagem é bloqueada **apenas** para vulnerabilidades das severidades selecionadas em `scan-severity` que possuam correção disponível (CVEs corrigidas). Vulnerabilidades sem correção disponível não impedem a promoção.
+
 ## Outputs
 
 O workflow expõe os seguintes outputs para os callers:

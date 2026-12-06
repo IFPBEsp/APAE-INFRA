@@ -29,26 +29,33 @@ on:
     paths:
       - '.github/workflows/update-image-overlay-*.yml'
       - '.github/workflows/docker-build-publish-image.yml'
-      - '.github/workflows/gitops-workflows-test.yml'
-      - '.github/workflows/approve-release.yml'
-      - '.github/workflows/promote-release.yml'
-      - '.github/workflows/rollback-release.yml'
+      - 'argocd/**'
+      - 'kubernetes/infra/nginx-gateway*/**'
+      - 'ansible/roles/argocd_bootstrap/tasks/bootstrap.yml'
+      - 'tests/test_gateway_projects.py'
+      - 'tests/test_main_image_policy.py'
+      - 'tests/test_workflow_tooling.py'
+      - '.github/actionlint.yaml'
+      - '.github/tools/commitlint/**'
       - '.github/workflows/commitlint*.yml'
       - '.github/workflows/gitleaks.yml'
       - '.github/workflows/k8s-lint.yml'
       - '.github/workflows/workflow-lint.yml'
-      - 'argocd/**'
+      - '.github/workflows/gitops-workflows-test.yml'
+      - 'tests/test_update_image_overlay.py'
+      - 'tests/test_release_environments.py'
       - 'kubernetes/**'
-      - 'kubernetes/infra/nginx-gateway*/**'
+      - 'argocd/**'
+      - '.github/workflows/approve-release.yml'
+      - '.github/workflows/promote-release.yml'
+      - '.github/workflows/rollback-release.yml'
       - 'scripts/ci/**'
-      - 'tests/**'
-      - '.github/actionlint.yaml'
-      - '.github/tools/commitlint/**'
-      - '.github/actions/setup-kustomize/**'
-      - 'ansible/roles/argocd_bootstrap/tasks/bootstrap.yml'
+      - 'tests/test_runtime_tls.py'
       - 'ansible/roles/runtime_mode/templates/**'
       - 'ansible/inventories/production/group_vars/production.yml'
+      - 'tests/test_ansible_apply_plan.py'
       - 'ansible/scripts/apply-plan.sh'
+      - '.github/actions/setup-kustomize/**'
 ```
 
 Como o filtro `paths` restringe a execução aos arquivos relevantes, PRs sem alterações nesses caminhos não disparam o workflow. Por ser um check de testes (não um check obrigatório de gates em todos os PRs), o filtro não bloqueia o merge de mudanças alheias ao GitOps.
@@ -107,10 +114,6 @@ python3 -B -m unittest discover -s tests -v
 ```
 
 O mesmo comando é executado pelo CI. A instalação do Kustomize local pode ser feita manualmente ou pelo instalador em [`.github/actions/setup-kustomize/action.yml`](../../.github/actions/setup-kustomize/action.yml).
-
-### Execução manual
-
-Na aba *Actions* do repositório, selecione o workflow **GitOps Workflow Tests** e clique em *Run workflow*. Útil para validar o estado atual da branch sem abrir um PR.
 
 ### Exemplo de falha que reprova o PR
 
