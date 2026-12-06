@@ -1,7 +1,8 @@
 # Imports declarativos (Terraform >= 1.5) dos recursos já existentes no GitHub.
 # Endereços usam module.apae_infra (nome do módulo em main.tf).
 # IDs: labels/branch protection = "REPO:nome"; environments = "REPO:nome";
-# deployment policies = "REPO:environment:branch" (ou ID numérico da API).
+# deployment policies = "REPO:environment:policy_id", com o ID numérico da
+# API (formato exigido pelo provider integrations/github 6.13.0).
 
 # ---------------------------------------------------------------------------
 # Labels
@@ -105,24 +106,25 @@ import {
 # ---------------------------------------------------------------------------
 # Deployment branch policies (custom branch policies)
 # ---------------------------------------------------------------------------
-# Se o plan reclamar de ID, use o ID numérico da API:
+# Formato do import (provider 6.13.0): REPO:environment:policy_id.
+# IDs numéricos coletados da API em 2026-12-06:
 #   gh api repos/IFPBEsp/APAE-INFRA/environments/<env>/deployment-branch-policies
 import {
   to = module.apae_infra.github_repository_environment_deployment_policy.branches["terraform-apply:main"]
-  id = "APAE-INFRA:terraform-apply:main"
+  id = "APAE-INFRA:terraform-apply:68873425"
 }
 
 import {
   to = module.apae_infra.github_repository_environment_deployment_policy.branches["release-approval:dev"]
-  id = "APAE-INFRA:release-approval:dev"
+  id = "APAE-INFRA:release-approval:65434903"
 }
 
 import {
   to = module.apae_infra.github_repository_environment_deployment_policy.branches["production-promotion:dev"]
-  id = "APAE-INFRA:production-promotion:dev"
+  id = "APAE-INFRA:production-promotion:65435158"
 }
 
 import {
   to = module.apae_infra.github_repository_environment_deployment_policy.branches["gitops-image-updater:dev"]
-  id = "APAE-INFRA:gitops-image-updater:dev"
+  id = "APAE-INFRA:gitops-image-updater:65294328"
 }
