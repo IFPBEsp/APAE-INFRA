@@ -39,3 +39,4 @@
   - [ADR 002 — Estratégia GitOps para Terraform e ArgoCD](adr/002-estrategia-gitops-terraform.md)
   - [ADR 003 — NGINX Gateway Fabric e Gateway API](adr/003-nginx-gateway-fabric-e-gateway-api.md)
   - [ADR 004 — Adoção de Ansible com GitHub Actions](adr/004-adocao-ansible-github-actions.md)
+- [Evidências da issue #160 — checks e environments via Terraform](evidencias/issue-160/README.md)
