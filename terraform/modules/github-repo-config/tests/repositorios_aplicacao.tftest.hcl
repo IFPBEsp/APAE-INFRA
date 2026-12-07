@@ -116,12 +116,39 @@ run "environment_so_com_branch_policy" {
   }
 }
 
+# Mesmo formato do gitops-image-updater do APAE-INFRA (#160): sem revisores e
+# sem prevent_self_review.
+run "aceita_sem_revisores_e_sem_prevent_self_review" {
+  command = plan
+  variables {
+    repository_name = "APAE-INFRA"
+    environments    = ["gitops-image-updater"]
+    environment_protection = {
+      gitops-image-updater = {
+        reviewer_users      = []
+        can_admins_bypass   = true
+        deployment_branches = ["dev"]
+      }
+    }
+  }
+  assert {
+    condition     = github_repository_environment.environments["gitops-image-updater"].prevent_self_review == null
+    error_message = "prevent_self_review omitido"
+  }
+  assert {
+    condition     = length(github_repository_environment.environments["gitops-image-updater"].reviewers) == 0
+    error_message = "sem regra de revisores"
+  }
+}
+
 run "rejeita_self_review_sem_revisores" {
   command = plan
   variables {
-    repository_name        = "APAE"
-    environments           = ["gitops-dispatch"]
-    environment_protection = { gitops-dispatch = { deployment_branches = ["main"] } }
+    repository_name = "APAE"
+    environments    = ["gitops-dispatch"]
+    environment_protection = {
+      gitops-dispatch = { prevent_self_review = true, deployment_branches = ["main"] }
+    }
   }
   expect_failures = [var.environment_protection]
 }

@@ -18,6 +18,12 @@ variable "branch_status_checks" {
   default = {}
 }
 
+variable "branch_enforce_admins" {
+  description = "Aplica as regras de proteção também aos administradores do repositório"
+  type        = bool
+  default     = true
+}
+
 variable "required_approving_review_count" {
   description = "Número mínimo de revisões necessárias para aprovar um PR"
   type        = number
@@ -27,8 +33,8 @@ variable "required_approving_review_count" {
 variable "branch_protection_settings" {
   description = <<-EOT
     Ajustes da proteção clássica por branch, indexados pelo nome (que precisa constar em `protected_branches`).
-    Campos omitidos usam o padrão do módulo, que reproduz a política do APAE-INFRA.
-    - enforce_admins: aplica as regras também aos administradores (padrão: true).
+    Campos omitidos usam o padrão do módulo.
+    - enforce_admins: aplica as regras também aos administradores (padrão: var.branch_enforce_admins).
     - require_pull_request_reviews: declara o bloco de revisão obrigatória (padrão: true).
       Use false quando a revisão é exigida por um ruleset do repositório, para não duplicá-la.
     - required_approving_review_count: aprovações exigidas (padrão: var.required_approving_review_count).
@@ -55,23 +61,28 @@ variable "branch_protection_settings" {
 variable "environments" {
   description = "Lista de environments a serem criados no repositório"
   type        = list(string)
-  default     = ["development", "staging", "production"]
+  default = [
+    "terraform-plan",
+    "terraform-apply",
+    "release-approval",
+    "production-promotion",
+    "gitops-image-updater",
+  ]
 }
 
 variable "environment_protection" {
   description = <<-EOT
     Regras de proteção por environment, indexadas pelo nome (que precisa constar em `environments`).
-    - reviewer_users: logins que podem aprovar o deployment (0 a 6). Vazio não cria a regra
-      de revisores, para environments que só restringem branches (ex.: gitops-dispatch).
-    - prevent_self_review: impede que quem disparou a execução a aprove. Sem revisores, use false,
-      que é o valor que a API devolve nesse caso.
+    - reviewer_users: logins que podem aprovar o deployment (0 a 6; vazio = sem required reviewers).
+    - prevent_self_review: impede que quem disparou a execução a aprove.
     - can_admins_bypass: permite que administradores ignorem as regras.
-    - deployment_branches: padrões de branch autorizados a fazer deploy; vazio mantém qualquer branch.
+    - deployment_branches: padrões de branch autorizados a fazer deploy; vazio mantém qualquer branch
+      (e não declara deployment_branch_policy, preservando null na API).
   EOT
   type = map(object({
     reviewer_users      = optional(list(string), [])
-    prevent_self_review = optional(bool, true)
-    can_admins_bypass   = optional(bool, false)
+    prevent_self_review = optional(bool)
+    can_admins_bypass   = optional(bool)
     deployment_branches = optional(list(string), [])
   }))
   default = {}
@@ -86,15 +97,18 @@ variable "environment_protection" {
       for settings in values(var.environment_protection) :
       length(settings.reviewer_users) <= 6
     ])
-    error_message = "Cada environment aceita no máximo 6 revisores em reviewer_users."
+    error_message = "Cada environment protegido precisa de no máximo 6 revisores em reviewer_users."
   }
 
+  # Omitir prevent_self_review (null) ou usar false sem revisores é aceito,
+  # como no gitops-image-updater do APAE-INFRA; true sem revisores não tem efeito
+  # na API e geraria diferença permanente no plan.
   validation {
     condition = alltrue([
       for settings in values(var.environment_protection) :
-      length(settings.reviewer_users) > 0 || !settings.prevent_self_review
+      length(settings.reviewer_users) > 0 || settings.prevent_self_review != true
     ])
-    error_message = "prevent_self_review só pode ser true quando há revisores em reviewer_users."
+    error_message = "prevent_self_review = true exige ao menos um revisor em reviewer_users."
   }
 }
 

@@ -1,21 +1,15 @@
 # APAE-INFRA
 
-Repositório responsável por centralizar a infraestrutura e os processos de DevOps do projeto APAE, orquestrando os repositórios de aplicação abaixo.
+Infraestrutura como código, automação de CI/CD e configuração GitOps dos sistemas da APAE.
 
-## Objetivo
+## Como a infraestrutura funciona
 
-Manter em um único lugar tudo que é infraestrutura como código, pipelines de CI/CD e observabilidade usados pelos sistemas da APAE, em vez de espalhar essas configurações por cada repositório de aplicação.
+- **Ansible** configura a VPS HostGator, instala o k3s de nó único, faz o bootstrap do ArgoCD e opera a alternância controlada entre Compose e k3s.
+- **ArgoCD** lê a `main` do APAE-INFRA. A raiz registra Applications filhas e cada filha aplica seu overlay mediante sincronização manual. Os overlays `dev` e `prod` representam homologação e produção.
+- **GitHub Actions** valida mudanças, publica imagens no GHCR e abre PRs GitOps. O fluxo de promoção reutiliza os digests homologados.
+- **Terraform** versiona configurações do repositório GitHub e mantém o state no HCP Terraform. A VPS atual é administrada com Ansible.
 
-## Tecnologias utilizadas
-
-- [ArgoCD](https://argo-cd.readthedocs.io/en/stable/)
-- [Kubernetes](https://kubernetes.io/)
-- [Docker](https://www.docker.com/)
-- [GitHub Actions](https://github.com/features/actions)
-- [Terraform](https://www.terraform.io/)
-- [Grafana](https://grafana.com/)
-- [Prometheus](https://prometheus.io/)
-- [Loki](https://grafana.com/oss/loki/)
+A [visão geral da arquitetura](docs/visao-geral-arquitetura.md) reúne as decisões vigentes, a revisão integrada em cada branch e as evidências de operação. Os manifests de produto ainda declaram zero réplicas. O corte definitivo para k3s é acompanhado na [#169](https://github.com/IFPBEsp/APAE-INFRA/issues/169).
 
 ## Repositórios orquestrados
 
@@ -24,146 +18,22 @@ Manter em um único lugar tudo que é infraestrutura como código, pipelines de 
 - [APAE-gestao-escolar](https://github.com/IFPBEsp/APAE-gestao-escolar)
 - [apae-site-comemorativo](https://github.com/IFPBEsp/apae-site-comemorativo)
 
-## Documentação
-
-A documentação de infraestrutura está em [`docs/`](docs/).
-
-**Ponto de entrada:** [Visão Geral da Arquitetura](docs/visao-geral-arquitetura.md) — um único documento que amarra todos os fluxos (Terraform, CI/CD, ArgoCD e Observabilidade) e referencia os documentos detalhados de cada um.
-
-[![Diagrama de Visão Geral](docs/diagramas/visao-geral-arquitetura.svg)](docs/visao-geral-arquitetura.md)
-
-| Fluxo | Documento |
-| --- | --- |
-| Visão geral da arquitetura | [docs/visao-geral-arquitetura.md](docs/visao-geral-arquitetura.md) |
-| Comunicação entre repositórios | [docs/fluxo-comunicacao-repositorios.md](docs/fluxo-comunicacao-repositorios.md) |
-| Terraform | [docs/terraform/README.md](docs/terraform/README.md) |
-| ArgoCD (GitOps) | [docs/argocd/fluxo-argocd.md](docs/argocd/fluxo-argocd.md) |
-| Observabilidade | [docs/fluxo-observabilidade.md](docs/fluxo-observabilidade.md) |
-
-Os diagramas seguem o [padrão visual dos diagramas](docs/diagramas/padrao-visual.md), que define fonte, cores por tipo de elemento, logos e conectores. Diagramas novos ou revisados devem seguir esse padrão e reutilizar as logos de [`docs/diagramas/logos/`](docs/diagramas/logos/).
-
 ## Estrutura de diretórios
 
-O esquema abaixo representa a organização pretendida do repositório; nem todos os ambientes e componentes listados já possuem implementação. O estado observado e as decisões propostas para a VPS estão no [estudo de Ansible](docs/ansible/07-arquitetura-proposta-e-proximos-passos.md).
+| Caminho | Conteúdo |
+| --- | --- |
+| [`.github/workflows/`](.github/workflows/) | Validação, build, publicação, promoção e aplicação protegida |
+| [`ansible/`](ansible/) | Playbooks, roles, inventários e procedimentos da VPS |
+| [`argocd/`](argocd/) | Bootstrap declarativo, AppProjects e Applications por ambiente e infraestrutura |
+| [`docker/`](docker/) | Dockerfiles e configuração de containers |
+| [`kubernetes/`](kubernetes/) | Bases e overlays Kustomize dos produtos e componentes de infraestrutura |
+| [`monitoring/`](monitoring/) | Guias e referências de observabilidade |
+| [`terraform/`](terraform/) | Configurações do GitHub, módulos e backends do HCP Terraform |
+| [`tests/`](tests/) | Testes locais da automação e dos manifests |
+| [`docs/`](docs/README.md) | Índice de guias operacionais, estudos, workflows e decisões |
 
-```text
-.github/
-  workflows/      # pipelines de CI/CD (GitHub Actions)
-argocd/           # manifests de aplicação para o ArgoCD
-docker/           # Dockerfiles e configurações de containers
-docs/             # documentação de padrões e boas práticas do repositório
-  adr/            # registros de decisões arquiteturais
-  ansible/        # estudo de gerenciamento declarativo da VPS
-  boas-praticas/  # padrões técnicos e operacionais
-  argocd/         # documentação do fluxo do ArgoCD (GitOps)
-  diagramas/      # diagramas do projeto (Excalidraw, SVG), logos e padrão visual
-  docker/         # documentação de Docker, pipelines, assinatura, SBOM e proveniência de imagens
-  nginx/          # estudo de NGINX Gateway Fabric e Gateway API
-  seguranca/      # guias de segurança (detecção de segredos com Gitleaks)
-  terraform/      # estudo de Terraform e arquitetura GitOps
-  workflows/      # guias dos workflows reutilizáveis
-kubernetes/       # manifests e configurações do cluster
-monitoring/
-  grafana/          # dashboards
-  prometheus/       # regras e configuração de métricas
-  loki/             # configuração de logs
-
-terraform/
-  modules/          # módulos reutilizáveis
-  environments/     # configuração por ambiente (dev/hml/prod)
-```
-
-> Estrutura sujeita a evolução conforme surgirem novas necessidades de infraestrutura e de cada aplicação.
-
-Índices: [documentação](docs/README.md) · [estudo de Ansible para VPS](docs/ansible/README.md).
-
-## Organização por ambiente
-
-### Terraform
-
-Cada ambiente possui sua própria pasta em:
-
-```text
-terraform/environments/
-```
-
-com variáveis e state próprios, utilizando os módulos compartilhados de:
-
-```text
-terraform/modules/
-```
-
-### Kubernetes
-
-O padrão adotado é baseado em Kustomize.
-
-Cada aplicação possui sua própria estrutura dentro de:
-
-```text
-kubernetes/{aplicacao}/
-```
-
-Os manifests comuns ficam em:
-
-```text
-kubernetes/{aplicacao}/base/
-```
-
-e os ajustes específicos de ambiente ficam em:
-
-```text
-kubernetes/{aplicacao}/overlays/{dev,hml,prod}/
-```
-
-### ArgoCD
-
-O ArgoCD é responsável por apontar para os manifests ou overlays correspondentes a cada aplicação e ambiente.
-
-## Organização por aplicação
-
-Cada produto possui uma estrutura própria dentro de `kubernetes/`.
-
-O padrão adotado é:
-
-```text
-kubernetes/
-└── {aplicacao}/
-    ├── base/
-    │   ├── components/
-    │   ├── {servico-1}/
-    │   ├── {servico-2}/
-    │   └── kustomization.yaml
-    └── overlays/
-        ├── dev/
-        ├── hml/
-        └── prod/
-```
-
-Os manifests base de cada serviço ficam em:
-
-```text
-kubernetes/{aplicacao}/base/{servico}/
-```
-
-Componentes Kustomize reutilizáveis dentro da aplicação, como configurações comuns de segurança, ficam em:
-
-```text
-kubernetes/{aplicacao}/base/components/
-```
-
-Os ajustes específicos de ambiente ficam em:
-
-```text
-kubernetes/{aplicacao}/overlays/{ambiente}/
-```
-
-Exemplos de aplicações já organizadas nesse padrão:
-
-```text
-kubernetes/apae-geral/
-kubernetes/apae-atendimento/
-```
+O padrão Kustomize mantém configurações comuns em `kubernetes/{produto}/base/` e diferenças por ambiente em `overlays/dev/` e `overlays/prod/`. Cada Application seleciona o caminho do overlay e o namespace de destino.
 
 ## Como contribuir
 
-Padrões de branch, commits e Pull Request estão centralizados em [CONTRIBUTING.md](CONTRIBUTING.md).
+Consulte [CONTRIBUTING.md](CONTRIBUTING.md) para branches, commits e Pull Requests.

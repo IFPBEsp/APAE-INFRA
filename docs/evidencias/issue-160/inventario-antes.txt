@@ -1,0 +1,302 @@
+--- INVENTARIO DE BRANCHES ---
+{
+  "url": "https://api.github.com/repos/IFPBEsp/APAE-INFRA/branches/dev/protection",
+  "required_status_checks": {
+    "url": "https://api.github.com/repos/IFPBEsp/APAE-INFRA/branches/dev/protection/required_status_checks",
+    "strict": false,
+    "contexts": [
+      "Commitlint / Validate commits and PR title"
+    ],
+    "contexts_url": "https://api.github.com/repos/IFPBEsp/APAE-INFRA/branches/dev/protection/required_status_checks/contexts",
+    "checks": [
+      {
+        "context": "Commitlint / Validate commits and PR title",
+        "app_id": 15368
+      }
+    ]
+  },
+  "required_signatures": {
+    "url": "https://api.github.com/repos/IFPBEsp/APAE-INFRA/branches/dev/protection/required_signatures",
+    "enabled": false
+  },
+  "enforce_admins": {
+    "url": "https://api.github.com/repos/IFPBEsp/APAE-INFRA/branches/dev/protection/enforce_admins",
+    "enabled": false
+  },
+  "required_linear_history": {
+    "enabled": false
+  },
+  "allow_force_pushes": {
+    "enabled": false
+  },
+  "allow_deletions": {
+    "enabled": false
+  },
+  "block_creations": {
+    "enabled": false
+  },
+  "required_conversation_resolution": {
+    "enabled": false
+  },
+  "lock_branch": {
+    "enabled": false
+  },
+  "allow_fork_syncing": {
+    "enabled": false
+  }
+}
+--- INVENTARIO DE ENVIRONMENTS ---
+===== terraform-plan =====
+{
+  "id": 24714804357,
+  "node_id": "EN_kwDOT4pqcM8AAAAFwR38hQ",
+  "name": "terraform-plan",
+  "url": "https://api.github.com/repos/IFPBEsp/APAE-INFRA/environments/terraform-plan",
+  "html_url": "https://github.com/IFPBEsp/APAE-INFRA/deployments/activity_log?environments_filter=terraform-plan",
+  "created_at": "2026-10-19T13:53:35Z",
+  "updated_at": "2026-10-28T18:18:54Z",
+  "can_admins_bypass": false,
+  "protection_rules": [
+    {
+      "id": 70452783,
+      "node_id": "GA_kwDOT4pqcM4EMwYv",
+      "type": "required_reviewers",
+      "prevent_self_review": false,
+      "reviewers": [
+        {
+          "type": "User",
+          "reviewer": {
+            "login": "henriquetomazzz",
+            "id": 144487649,
+            "node_id": "U_kgDOCJy04Q",
+            "avatar_url": "https://avatars.githubusercontent.com/u/144487649?v=4",
+            "gravatar_id": "",
+            "url": "https://api.github.com/users/henriquetomazzz",
+            "html_url": "https://github.com/henriquetomazzz",
+            "followers_url": "https://api.github.com/users/henriquetomazzz/followers",
+            "following_url": "https://api.github.com/users/henriquetomazzz/following{/other_user}",
+            "gists_url": "https://api.github.com/users/henriquetomazzz/gists{/gist_id}",
+            "starred_url": "https://api.github.com/users/henriquetomazzz/starred{/owner}{/repo}",
+            "subscriptions_url": "https://api.github.com/users/henriquetomazzz/subscriptions",
+            "organizations_url": "https://api.github.com/users/henriquetomazzz/orgs",
+            "repos_url": "https://api.github.com/users/henriquetomazzz/repos",
+            "events_url": "https://api.github.com/users/henriquetomazzz/events{/privacy}",
+            "received_events_url": "https://api.github.com/users/henriquetomazzz/received_events",
+            "type": "User",
+            "user_view_type": "public",
+            "site_admin": false
+          }
+        },
+        {
+          "type": "User",
+          "reviewer": {
+            "login": "LuizArtur29",
+            "id": 178681704,
+            "node_id": "U_kgDOCqZ3aA",
+            "avatar_url": "https://avatars.githubusercontent.com/u/178681704?v=4",
+            "gravatar_id": "",
+            "url": "https://api.github.com/users/LuizArtur29",
+            "html_url": "https://github.com/LuizArtur29",
+            "followers_url": "https://api.github.com/users/LuizArtur29/followers",
+            "following_url": "https://api.github.com/users/LuizArtur29/following{/other_user}",
+            "gists_url": "https://api.github.com/users/LuizArtur29/gists{/gist_id}",
+            "starred_url": "https://api.github.com/users/LuizArtur29/starred{/owner}{/repo}",
+            "subscriptions_url": "https://api.github.com/users/LuizArtur29/subscriptions",
+            "organizations_url": "https://api.github.com/users/LuizArtur29/orgs",
+            "repos_url": "https://api.github.com/users/LuizArtur29/repos",
+            "events_url": "https://api.github.com/users/LuizArtur29/events{/privacy}",
+            "received_events_url": "https://api.github.com/users/LuizArtur29/received_events",
+            "type": "User",
+            "user_view_type": "public",
+            "site_admin": false
+          }
+        }
+      ]
+    }
+  ],
+  "deployment_branch_policy": null
+}
+===== terraform-apply =====
+{
+  "id": 27364438529,
+  "node_id": "EN_kwDOT4pqcM8AAAAGXwwyAQ",
+  "name": "terraform-apply",
+  "url": "https://api.github.com/repos/IFPBEsp/APAE-INFRA/environments/terraform-apply",
+  "html_url": "https://github.com/IFPBEsp/APAE-INFRA/deployments/activity_log?environments_filter=terraform-apply",
+  "created_at": "2026-11-15T11:56:32Z",
+  "updated_at": "2026-11-30T13:53:49Z",
+  "can_admins_bypass": false,
+  "protection_rules": [
+    {
+      "id": 72581931,
+      "node_id": "GA_kwDOT4pqcM4EU4Mr",
+      "type": "required_reviewers",
+      "prevent_self_review": true,
+      "reviewers": [
+        {
+          "type": "User",
+          "reviewer": {
+            "login": "henriquetomazzz",
+            "id": 144487649,
+            "node_id": "U_kgDOCJy04Q",
+            "avatar_url": "https://avatars.githubusercontent.com/u/144487649?v=4",
+            "gravatar_id": "",
+            "url": "https://api.github.com/users/henriquetomazzz",
+            "html_url": "https://github.com/henriquetomazzz",
+            "followers_url": "https://api.github.com/users/henriquetomazzz/followers",
+            "following_url": "https://api.github.com/users/henriquetomazzz/following{/other_user}",
+            "gists_url": "https://api.github.com/users/henriquetomazzz/gists{/gist_id}",
+            "starred_url": "https://api.github.com/users/henriquetomazzz/starred{/owner}{/repo}",
+            "subscriptions_url": "https://api.github.com/users/henriquetomazzz/subscriptions",
+            "organizations_url": "https://api.github.com/users/henriquetomazzz/orgs",
+            "repos_url": "https://api.github.com/users/henriquetomazzz/repos",
+            "events_url": "https://api.github.com/users/henriquetomazzz/events{/privacy}",
+            "received_events_url": "https://api.github.com/users/henriquetomazzz/received_events",
+            "type": "User",
+            "user_view_type": "public",
+            "site_admin": false
+          }
+        }
+      ]
+    },
+    {
+      "id": 74581472,
+      "node_id": "GA_kwDOT4pqcM4EcgXg",
+      "type": "branch_policy"
+    }
+  ],
+  "deployment_branch_policy": {
+    "protected_branches": false,
+    "custom_branch_policies": true
+  }
+}
+===== release-approval =====
+{
+  "id": 26202845580,
+  "node_id": "EN_kwDOT4pqcM8AAAAGGc-xjA",
+  "name": "release-approval",
+  "url": "https://api.github.com/repos/IFPBEsp/APAE-INFRA/environments/release-approval",
+  "html_url": "https://github.com/IFPBEsp/APAE-INFRA/deployments/activity_log?environments_filter=release-approval",
+  "created_at": "2026-11-04T02:18:05Z",
+  "updated_at": "2026-11-04T02:18:05Z",
+  "can_admins_bypass": true,
+  "protection_rules": [
+    {
+      "id": 71182007,
+      "node_id": "GA_kwDOT4pqcM4EPia3",
+      "type": "required_reviewers",
+      "prevent_self_review": true,
+      "reviewers": [
+        {
+          "type": "User",
+          "reviewer": {
+            "login": "henriquetomazzz",
+            "id": 144487649,
+            "node_id": "U_kgDOCJy04Q",
+            "avatar_url": "https://avatars.githubusercontent.com/u/144487649?v=4",
+            "gravatar_id": "",
+            "url": "https://api.github.com/users/henriquetomazzz",
+            "html_url": "https://github.com/henriquetomazzz",
+            "followers_url": "https://api.github.com/users/henriquetomazzz/followers",
+            "following_url": "https://api.github.com/users/henriquetomazzz/following{/other_user}",
+            "gists_url": "https://api.github.com/users/henriquetomazzz/gists{/gist_id}",
+            "starred_url": "https://api.github.com/users/henriquetomazzz/starred{/owner}{/repo}",
+            "subscriptions_url": "https://api.github.com/users/henriquetomazzz/subscriptions",
+            "organizations_url": "https://api.github.com/users/henriquetomazzz/orgs",
+            "repos_url": "https://api.github.com/users/henriquetomazzz/repos",
+            "events_url": "https://api.github.com/users/henriquetomazzz/events{/privacy}",
+            "received_events_url": "https://api.github.com/users/henriquetomazzz/received_events",
+            "type": "User",
+            "user_view_type": "public",
+            "site_admin": false
+          }
+        }
+      ]
+    },
+    {
+      "id": 71182009,
+      "node_id": "GA_kwDOT4pqcM4EPia5",
+      "type": "branch_policy"
+    }
+  ],
+  "deployment_branch_policy": {
+    "protected_branches": false,
+    "custom_branch_policies": true
+  }
+}
+===== production-promotion =====
+{
+  "id": 26203120583,
+  "node_id": "EN_kwDOT4pqcM8AAAAGGdPjxw",
+  "name": "production-promotion",
+  "url": "https://api.github.com/repos/IFPBEsp/APAE-INFRA/environments/production-promotion",
+  "html_url": "https://github.com/IFPBEsp/APAE-INFRA/deployments/activity_log?environments_filter=production-promotion",
+  "created_at": "2026-11-04T02:22:08Z",
+  "updated_at": "2026-11-04T02:22:08Z",
+  "can_admins_bypass": true,
+  "protection_rules": [
+    {
+      "id": 71182241,
+      "node_id": "GA_kwDOT4pqcM4EPieh",
+      "type": "required_reviewers",
+      "prevent_self_review": true,
+      "reviewers": [
+        {
+          "type": "User",
+          "reviewer": {
+            "login": "henriquetomazzz",
+            "id": 144487649,
+            "node_id": "U_kgDOCJy04Q",
+            "avatar_url": "https://avatars.githubusercontent.com/u/144487649?v=4",
+            "gravatar_id": "",
+            "url": "https://api.github.com/users/henriquetomazzz",
+            "html_url": "https://github.com/henriquetomazzz",
+            "followers_url": "https://api.github.com/users/henriquetomazzz/followers",
+            "following_url": "https://api.github.com/users/henriquetomazzz/following{/other_user}",
+            "gists_url": "https://api.github.com/users/henriquetomazzz/gists{/gist_id}",
+            "starred_url": "https://api.github.com/users/henriquetomazzz/starred{/owner}{/repo}",
+            "subscriptions_url": "https://api.github.com/users/henriquetomazzz/subscriptions",
+            "organizations_url": "https://api.github.com/users/henriquetomazzz/orgs",
+            "repos_url": "https://api.github.com/users/henriquetomazzz/repos",
+            "events_url": "https://api.github.com/users/henriquetomazzz/events{/privacy}",
+            "received_events_url": "https://api.github.com/users/henriquetomazzz/received_events",
+            "type": "User",
+            "user_view_type": "public",
+            "site_admin": false
+          }
+        }
+      ]
+    },
+    {
+      "id": 71182247,
+      "node_id": "GA_kwDOT4pqcM4EPien",
+      "type": "branch_policy"
+    }
+  ],
+  "deployment_branch_policy": {
+    "protected_branches": false,
+    "custom_branch_policies": true
+  }
+}
+===== gitops-image-updater =====
+{
+  "id": 26082844572,
+  "node_id": "EN_kwDOT4pqcM8AAAAGEqifnA",
+  "name": "gitops-image-updater",
+  "url": "https://api.github.com/repos/IFPBEsp/APAE-INFRA/environments/gitops-image-updater",
+  "html_url": "https://github.com/IFPBEsp/APAE-INFRA/deployments/activity_log?environments_filter=gitops-image-updater",
+  "created_at": "2026-11-03T01:14:34Z",
+  "updated_at": "2026-11-03T01:14:34Z",
+  "can_admins_bypass": true,
+  "protection_rules": [
+    {
+      "id": 71041415,
+      "node_id": "GA_kwDOT4pqcM4EPAGH",
+      "type": "branch_policy"
+    }
+  ],
+  "deployment_branch_policy": {
+    "protected_branches": false,
+    "custom_branch_policies": true
+  }
+}
