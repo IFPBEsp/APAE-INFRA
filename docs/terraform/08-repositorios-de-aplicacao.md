@@ -115,6 +115,22 @@ Pendência: conferir a instalação em *Organization settings → GitHub Apps* c
 
 O workspace `apae-infra-github` é o mesmo do APAE-INFRA. Os passos abaixo usam o CLI autenticado no HCP Terraform (`terraform login`).
 
+### Plano completo esperado
+
+O plano completo do workspace, como o do job `Terraform github` no PR, soma as 138 importações dos produtos com as pendências do `module.apae_infra`:
+
+| Módulo | Operações esperadas |
+| --- | --- |
+| `module.apae_geral` | 51 imports (47 labels, 2 proteções, 1 environment, 1 deployment policy) |
+| `module.apae_atendimento` | 33 imports (29 labels, 2 proteções, 1 environment, 1 deployment policy) |
+| `module.apae_gestao_escolar` | 34 imports (30 labels, 2 proteções, 1 environment, 1 deployment policy) |
+| `module.apae_site_comemorativo` | 20 imports (18 labels, 1 environment, 1 deployment policy) |
+| `module.apae_infra` | Pendências da #160, fora do escopo deste trabalho: criar as labels `blocked` e `docs` e alterar `infra`, operações que não foram concluídas no apply da #160 por causa do 403 da integração |
+
+Nenhuma operação de criação, alteração ou remoção pode aparecer em `module.apae_geral`, `module.apae_atendimento`, `module.apae_gestao_escolar` ou `module.apae_site_comemorativo`. As pendências do `module.apae_infra` não são aplicadas aqui: por isso o apply gradual usa sempre `-target` nos módulos de produto.
+
+### Passos
+
 1. **Plan por produto**, na ordem Site, Gestão Escolar, Atendimento e Geral (do menor para o maior número de recursos protegidos):
 
    ```bash
@@ -127,7 +143,7 @@ O workspace `apae-infra-github` é o mesmo do APAE-INFRA. Os passos abaixo usam 
 3. **Apply do produto** com o mesmo `-target`, depois da revisão de outra pessoa do time.
 4. **Validar no GitHub** que proteções, environments e labels continuam iguais ao inventário.
 5. **Repetir** para o próximo produto.
-6. **Plan completo** sem `-target` no final. O resultado esperado é `No changes`.
+6. **Plan completo** sem `-target` no final. Os módulos de produto não devem ter mudanças; restam apenas as pendências do `module.apae_infra`, até serem tratadas na #160.
 7. Remover os blocos de `imports_produtos.tf` já aplicados em um PR seguinte (opcional; imports já aplicados são ignorados).
 
 Registrar os planos e as evidências em `docs/evidencias/issue-161/`.
