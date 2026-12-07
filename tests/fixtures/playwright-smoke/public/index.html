@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <title>APAE Playwright Smoke</title>
+  </head>
+  <body>
+    <h1>APAE Playwright Smoke</h1>
+    <button type="button" id="contador">Cliques: 0</button>
+    <script>
+      const botao = document.getElementById('contador');
+      let cliques = 0;
+      botao.addEventListener('click', () => {
+        cliques += 1;
+        botao.textContent = `Cliques: ${cliques}`;
+      });
+    </script>
+  </body>
+</html>

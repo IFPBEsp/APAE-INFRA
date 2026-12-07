@@ -33,6 +33,7 @@
 - [Workflow reutilizável de SAST com Semgrep](workflows/reusable-sast-semgrep.md)
 - [Workflow reutilizável de lint e auditoria de segurança do GitHub Actions](workflows/reusable-workflow-lint.md)
 - [Workflow de aplicação protegida do Ansible](workflows/ansible-apply.md)
+- [Workflow reutilizável de testes E2E com Playwright](workflows/reusable-playwright.md)
 - [Índice de workflows do GitHub Actions](workflows/README.md)
 - [ADRs](adr/)
   - [ADR 001 — Remoção de HEALTHCHECK das imagens Distroless](adr/001-remocao-healthchecks.md)

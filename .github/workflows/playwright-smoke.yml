@@ -1,0 +1,41 @@
+name: Playwright Reusable Workflow Smoke Test
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/reusable-playwright.yml"
+      - ".github/workflows/playwright-smoke.yml"
+      - "tests/fixtures/playwright-smoke/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  single:
+    name: Smoke (execução única)
+    uses: $/.github/workflows/reusable-playwright.yml
+    permissions:
+      contents: read
+    with:
+      working-directory: tests/fixtures/playwright-smoke
+      browsers: chromium
+      artifact-prefix: playwright-smoke-single
+      retention-days: 3
+      test-env: |
+        SMOKE_GREETING=ola-apae
+
+  sharded:
+    name: Smoke (sharding)
+    uses: $/.github/workflows/reusable-playwright.yml
+    permissions:
+      contents: read
+    with:
+      working-directory: tests/fixtures/playwright-smoke
+      browsers: chromium
+      test-command: npm run test:e2e --
+      shard-total: 2
+      artifact-prefix: playwright-smoke-sharded
+      retention-days: 3
+      test-env: |
+        SMOKE_GREETING=ola-apae
