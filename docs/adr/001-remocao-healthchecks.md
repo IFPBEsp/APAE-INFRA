@@ -1,8 +1,10 @@
-# ADR — Remoção de HEALTHCHECK das imagens Distroless
+# ADR 001 — Remoção de HEALTHCHECK das imagens Distroless
 
 ## Status
 
-Aceito
+- **Status** — Aceito
+- **Data do registro** — 2026-09-08
+- **Aprovação** — [henriquetomazzz](https://github.com/IFPBEsp/APAE-INFRA/pull/53#pullrequestreview-5261092121), revisão do PR #53 em 2026-09-20.
 
 ## Contexto
 
@@ -51,6 +53,10 @@ Até que os manifests Kubernetes e suas probes sejam implementados, os container
 
 Nesse período, o runtime Docker continuará detectando apenas o estado do processo principal do container (`running`/`exited`), sem realizar uma verificação HTTP de saúde da aplicação.
 
+## Motivação
+
+Usar as sondas do Kubernetes permite verificar a saúde de containers Distroless e manter suas imagens mínimas.
+
 ## Consequências
 
 ### Positivas
@@ -71,7 +77,7 @@ Enquanto a issue `APAE-INFRA#37` não for concluída:
 
 Essa lacuna é considerada temporária e será encerrada com a implementação das probes Kubernetes.
 
-## Implementação futura
+## Implementação prevista no registro original
 
 Os manifests Kubernetes deverão utilizar, conforme aplicável:
 
