@@ -28,7 +28,7 @@ on:
         default: "chromium"
 
       test-command:
-        description: "Comando de execução dos testes; recebe --shard e --reporter=blob ao final quando shard-total > 1"
+        description: "Comando de execução dos testes; recebe --reporter=list,blob (e --shard, se shard-total > 1) ao final"
         required: false
         type: string
         default: "playwright test"
@@ -333,6 +333,14 @@ jobs:
               "report-path": rel(report_dir),
               "results-path": rel(results_dir),
               "blob-path": rel(target / "playwright-blob-report"),
+              # Em workspaces, o gerenciador pode instalar o executável do
+              # Playwright no node_modules/.bin da raiz, e não no do projeto.
+              "bin-path": ":".join(
+                  dict.fromkeys(
+                      str(directory / "node_modules" / ".bin")
+                      for directory in (target, install_dir)
+                  )
+              ),
           }
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
@@ -383,10 +391,12 @@ jobs:
         id: playwright
         shell: bash
         working-directory: ${{ steps.prepare.outputs.working-directory }}
+        env:
+          BIN_PATH: ${{ steps.prepare.outputs.bin-path }}
         run: |
           set -euo pipefail
 
-          export PATH="$PWD/node_modules/.bin:$PATH"
+          export PATH="$BIN_PATH:$PATH"
 
           if ! raw="$(playwright --version 2>/dev/null)"; then
             echo "::error::Playwright não encontrado. Adicione @playwright/test às devDependencies do projeto."
@@ -416,10 +426,11 @@ jobs:
         working-directory: ${{ steps.prepare.outputs.working-directory }}
         env:
           BROWSERS: ${{ needs.plan.outputs.browsers }}
+          BIN_PATH: ${{ steps.prepare.outputs.bin-path }}
         run: |
           set -euo pipefail
 
-          export PATH="$PWD/node_modules/.bin:$PATH"
+          export PATH="$BIN_PATH:$PATH"
           read -r -a browsers <<< "$BROWSERS"
           playwright install --with-deps "${browsers[@]}"
 
@@ -429,10 +440,11 @@ jobs:
         working-directory: ${{ steps.prepare.outputs.working-directory }}
         env:
           BROWSERS: ${{ needs.plan.outputs.browsers }}
+          BIN_PATH: ${{ steps.prepare.outputs.bin-path }}
         run: |
           set -euo pipefail
 
-          export PATH="$PWD/node_modules/.bin:$PATH"
+          export PATH="$BIN_PATH:$PATH"
           read -r -a browsers <<< "$BROWSERS"
           playwright install-deps "${browsers[@]}"
 
@@ -447,11 +459,12 @@ jobs:
           SHARD_INDEX: ${{ matrix.shard }}
           SHARD_TOTAL: ${{ inputs.shard-total }}
           BLOB_PATH: ${{ github.workspace }}/${{ steps.prepare.outputs.blob-path }}
+          BIN_PATH: ${{ steps.prepare.outputs.bin-path }}
           PLAYWRIGHT_HTML_OPEN: never
         run: |
           set -euo pipefail
 
-          reserved='^(PATH|HOME|SHELL|ENV|IFS|PS4|CI|SHELLOPTS|BASHOPTS|NODE_OPTIONS|NODE_PATH|PLAYWRIGHT_BASE_URL|PLAYWRIGHT_BROWSERS_PATH|PLAYWRIGHT_BLOB_OUTPUT_DIR|PLAYWRIGHT_HTML_OPEN)$|^(GITHUB_|RUNNER_|ACTIONS_|LD_|BASH_|DYLD_)'
+          reserved='^(PATH|HOME|SHELL|ENV|IFS|PS4|CI|SHELLOPTS|BASHOPTS|NODE_OPTIONS|NODE_PATH|PLAYWRIGHT_BASE_URL|PLAYWRIGHT_BROWSERS_PATH|PLAYWRIGHT_BLOB_OUTPUT_DIR|PLAYWRIGHT_HTML_OPEN|PLAYWRIGHT_HTML_OUTPUT_DIR)$|^(GITHUB_|RUNNER_|ACTIONS_|LD_|BASH_|DYLD_)'
 
           # As variáveis do chamador não são exportadas neste shell: são
           # acumuladas em um array e repassadas apenas ao processo de teste
@@ -499,17 +512,40 @@ jobs:
             echo "PLAYWRIGHT_BASE_URL=$BASE_URL"
           fi
 
-          command="$TEST_COMMAND"
+          # O blob report é sempre gerado, independentemente dos reporters do
+          # playwright.config: é a partir dele que o workflow monta o
+          # relatório HTML, com ou sem sharding.
+          command="$TEST_COMMAND --reporter=list,blob"
+          assignments+=("PLAYWRIGHT_BLOB_OUTPUT_DIR=$BLOB_PATH")
 
           if (( SHARD_TOTAL > 1 )); then
-            assignments+=("PLAYWRIGHT_BLOB_OUTPUT_DIR=$BLOB_PATH")
-            command+=" --shard=${SHARD_INDEX}/${SHARD_TOTAL} --reporter=blob"
+            command+=" --shard=${SHARD_INDEX}/${SHARD_TOTAL}"
           fi
 
-          assignments+=("PATH=$PWD/node_modules/.bin:$PATH")
+          assignments+=("PATH=$BIN_PATH:$PATH")
 
           echo "Executando: $command"
           env -u TEST_ENV -u SECRET_ENV "${assignments[@]}" bash -c "$command"
+
+      - name: Generate Playwright HTML report
+        if: always() && inputs.shard-total == 1 && steps.playwright.outcome == 'success'
+        shell: bash
+        working-directory: ${{ steps.prepare.outputs.working-directory }}
+        env:
+          BIN_PATH: ${{ steps.prepare.outputs.bin-path }}
+          BLOB_PATH: ${{ github.workspace }}/${{ steps.prepare.outputs.blob-path }}
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ github.workspace }}/${{ steps.prepare.outputs.report-path }}
+          PLAYWRIGHT_HTML_OPEN: never
+        run: |
+          set -euo pipefail
+
+          if ! compgen -G "$BLOB_PATH/*.zip" > /dev/null; then
+            echo "::warning::Nenhum blob report gerado; os testes não chegaram a executar."
+            exit 0
+          fi
+
+          export PATH="$BIN_PATH:$PATH"
+          playwright merge-reports --reporter html "$BLOB_PATH"
 
       - name: Upload Playwright HTML report
         if: always() && inputs.shard-total == 1
