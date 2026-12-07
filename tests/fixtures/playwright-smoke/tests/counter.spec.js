@@ -5,7 +5,7 @@ test('incrementa o contador a cada clique', async ({ page }) => {
   const botao = page.getByRole('button', { name: /Cliques/ });
   await botao.click();
   await botao.click();
-  await expect(botao).toHaveText('Cliques: 3');
+  await expect(botao).toHaveText('Cliques: 2');
 });
 
 test('retorna 404 para rotas inexistentes', async ({ request }) => {
