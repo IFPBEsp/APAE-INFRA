@@ -257,7 +257,11 @@ jobs:
         working-directory: ${{ steps.validate.outputs.install-dir }}
         run: |
           set -euo pipefail
-          pnpm install --frozen-lockfile --dangerously-allow-all-builds
+          if [[ -f "pnpm-workspace.yaml" ]] && grep -qE '^(allowBuilds|onlyBuiltDependencies|neverBuiltDependencies):' pnpm-workspace.yaml; then
+            pnpm install --frozen-lockfile
+          else
+            pnpm install --frozen-lockfile --dangerously-allow-all-builds
+          fi
 
       - name: Install dependencies (npm)
         if: steps.validate.outputs.pkg-manager != 'pnpm'
