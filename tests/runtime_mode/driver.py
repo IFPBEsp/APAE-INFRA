@@ -12,6 +12,7 @@ mudança na role que introduza uma operação nova não passe despercebida.
 import fcntl
 import json
 import os
+import socket
 import sys
 import time
 from pathlib import Path
@@ -56,6 +57,21 @@ def finish(code=0, out="", err=""):
 
 def unexpected():
     finish(UNEXPECTED, err=f"comando não previsto pelo dublê: {TOOL} {ARGS}")
+
+
+def crash_data_service(state, trigger):
+    """Derruba um serviço de dados sem comando da role, simulando uma falha externa."""
+    crash = state.get("data_crash")
+    if crash and crash["after"] == trigger:
+        state["data_services"][crash["container"]]["running"] = False
+
+
+def api_port_open():
+    try:
+        with socket.create_connection(("127.0.0.1", 6443), timeout=1):
+            return True
+    except OSError:
+        return False
 
 
 def project_from_cwd(state):
@@ -127,9 +143,7 @@ def compose(state, project, args):
                           "dependency failed to start: container is unhealthy")
         for name in services:
             running[container(project, name)] = True
-        crash = state.get("data_crash_on_up")
-        if crash and crash["project"] == project:
-            state["data_services"][crash["container"]]["running"] = False
+        crash_data_service(state, f"up:{project}")
         save_state(state)
         finish(err="\n".join(f" Container {container(project, name)} Started" for name in services))
 
@@ -226,6 +240,7 @@ def systemctl(state):
             if name == state["k3s_service"]:
                 state["k3s_shims"] = True
                 state["k3s_socket"] = True
+            crash_data_service(state, f"start:{name}")
         elif ARGS[0] == "stop":
             unit["active"] = "inactive"
         else:
@@ -237,6 +252,9 @@ def systemctl(state):
 
 def k3s(state):
     if ARGS == ["kubectl", "get", "--raw=/readyz", "--request-timeout=10s"]:
+        # A API só responde se a porta local estiver aberta (ver K3sApi no teste).
+        if not api_port_open():
+            finish(1, err="The connection to the server 127.0.0.1:6443 was refused")
         finish(out="ok")
     if ARGS[:4] == ["kubectl", "wait", "--for=condition=Ready", "nodes"]:
         finish(out="node/apae-test condition met")
