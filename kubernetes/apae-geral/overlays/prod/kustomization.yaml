@@ -21,3 +21,16 @@ components:
 patches:
 - path: runtime-config.yaml
 - path: database-ca.yaml
+replacements:
+- source:
+    kind: ConfigMap
+    name: api-config
+    fieldPath: data.CORS_ALLOWED_ORIGINS
+  targets:
+  - select:
+      kind: Deployment
+      name: api
+    fieldPaths:
+    - spec.template.metadata.annotations.[gitops.apae.org.br/public-origin]
+    options:
+      create: true
