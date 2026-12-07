@@ -139,7 +139,8 @@ Não existe workflow de apply para este workspace: `.github/workflows/terraform-
 `ifpb-esp-apae`:
 
 ```bash
-git checkout dev && git pull          # ref = HEAD da dev após o merge do PR
+git fetch origin dev
+git checkout <SHA_DO_MERGE_DO_PR>     # SHA exato do merge do PR na dev
 cd terraform/environments/github
 terraform login                      # uma vez por máquina (HCP Terraform)
 terraform init
@@ -147,8 +148,22 @@ terraform plan                       # conferir antes de aplicar
 terraform apply
 ```
 
+Não usar `git checkout dev && git pull`: isso aponta para o topo atual da
+`dev` e pode incluir commits posteriores ao merge deste PR, ou seja, uma
+configuração diferente da revisada no plan. O `<SHA_DO_MERGE_DO_PR>` é o SHA
+do commit de merge do PR na branch `dev` (visível em *Commits* do PR ou em
+`git log origin/dev --merges --oneline` após o `git fetch`).
+
 Alternativa equivalente: **Trigger a run** no HCP Terraform no workspace
 `apae-infra-github` (mesmo ref/state/lock).
+
+Ao disparar uma nova run **manualmente pela UI** do HCP Terraform, antes de
+aplicar confirmar a **versão da configuração** associada ao run (commit SHA /
+Configuration Version): ela precisa ser a do `<SHA_DO_MERGE_DO_PR>`. Uma run
+disparada sem essa conferência pode herdar uma Configuration Version
+desatualizada já associada ao workspace e aplicar configuração antiga. Se a
+versão não corresponder, selecionar a Configuration Version correta (ou
+recriar o run a partir do SHA do merge) antes de aprovar o apply.
 
 | Pergunta | Resposta |
 | --- | --- |
