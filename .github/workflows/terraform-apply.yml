@@ -1,0 +1,134 @@
+name: Terraform Apply
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "terraform/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-apply-production
+  cancel-in-progress: false
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  TF_VERSION: "1.13.5"
+
+jobs:
+  plan:
+    name: Terraform Plan
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    environment: terraform-apply-plan
+
+    defaults:
+      run:
+        working-directory: terraform/environments/dev
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Terraform Init
+        id: init
+        env:
+          TF_TOKEN_app_terraform_io: ${{ secrets.TF_TOKEN_app_terraform_io }}
+        run: terraform init -input=false
+
+      - name: Terraform Plan
+        id: plan
+        env:
+          TF_TOKEN_app_terraform_io: ${{ secrets.TF_TOKEN_app_terraform_io }}
+        run: terraform plan -input=false -lock-timeout=5m -out="$RUNNER_TEMP/tfplan"
+
+      - name: Encrypt plan artifact
+        env:
+          TFPLAN_ARTIFACT_KEY: ${{ secrets.TFPLAN_ARTIFACT_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TFPLAN_ARTIFACT_KEY" ]; then
+            echo "::error::TFPLAN_ARTIFACT_KEY is not configured in the terraform-apply-plan environment."
+            exit 1
+          fi
+          openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt \
+            -pass env:TFPLAN_ARTIFACT_KEY \
+            -in "$RUNNER_TEMP/tfplan" \
+            -out "$RUNNER_TEMP/tfplan.enc"
+
+      - name: Upload plan artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: terraform-plan
+          path: ${{ runner.temp }}/tfplan.enc
+          retention-days: 1
+          if-no-files-found: error
+
+  apply:
+    name: Terraform Apply
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    environment: terraform-apply
+
+    defaults:
+      run:
+        working-directory: terraform/environments/dev
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Download plan artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: terraform-plan
+          path: ${{ runner.temp }}
+
+      - name: Decrypt plan artifact
+        env:
+          TFPLAN_ARTIFACT_KEY: ${{ secrets.TFPLAN_ARTIFACT_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TFPLAN_ARTIFACT_KEY" ]; then
+            echo "::error::TFPLAN_ARTIFACT_KEY is not configured in the terraform-apply environment."
+            exit 1
+          fi
+          openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -d \
+            -pass env:TFPLAN_ARTIFACT_KEY \
+            -in "$RUNNER_TEMP/tfplan.enc" \
+            -out "$RUNNER_TEMP/tfplan"
+
+      - name: Terraform Init
+        id: init
+        env:
+          TF_TOKEN_app_terraform_io: ${{ secrets.TF_TOKEN_app_terraform_io }}
+        run: terraform init -input=false
+
+      - name: Terraform Apply
+        id: apply
+        env:
+          TF_TOKEN_app_terraform_io: ${{ secrets.TF_TOKEN_app_terraform_io }}
+        run: terraform apply -input=false -lock-timeout=5m "$RUNNER_TEMP/tfplan"
