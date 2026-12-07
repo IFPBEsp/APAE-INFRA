@@ -159,9 +159,10 @@ sudo k3s kubectl get applications -n argocd \
 sudo k3s kubectl get deployments,pods -n apae-dev
 ```
 
-A validação temporária registrada neste documento encerra o teste pré-merge
-da revisão. O acompanhamento definitivo pela `main` permanece dependente dessa
-integração e da verificação descrita acima.
+As Applications estão publicadas na `main`. Esta evidência cobre o ensaio
+pré-merge com zero réplicas. O sync sem override, na revisão permanente,
+precisa ser demonstrado em janela autorizada. Consulte o
+[estado operacional](../visao-geral-arquitetura.md#código-integrado-e-evidências-de-operação).
 
 ## Evolução na issue #106
 
