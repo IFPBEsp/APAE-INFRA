@@ -177,7 +177,7 @@ class RunTestsStepTest(unittest.TestCase):
         env = {
             'TEST_COMMAND': 'printenv; echo ARGS', 'TEST_ENV': '', 'SECRET_ENV': '',
             'BASE_URL': '', 'SHARD_INDEX': '1', 'SHARD_TOTAL': '1',
-            'BLOB_PATH': '/tmp/blob', **overrides,
+            'BLOB_PATH': '/tmp/blob', 'BIN_PATH': '/nonexistent/bin', **overrides,
         }
         with tempfile.TemporaryDirectory() as cwd:
             result, _ = run_script(self.script, env, cwd)
@@ -196,13 +196,19 @@ class RunTestsStepTest(unittest.TestCase):
         self.assertNotIn('::add-mask::ola', result.stdout)
         self.assertIn('PLAYWRIGHT_BASE_URL=https://homolog.example.org', result.stdout)
         self.assertNotIn('SECRET_ENV=', result.stdout)
-        self.assertIn('Executando: printenv; echo ARGS\n', result.stdout)
-        self.assertTrue(result.stdout.rstrip().endswith('ARGS'))
+        self.assertIn('Executando: printenv; echo ARGS --reporter=list,blob\n', result.stdout)
+        self.assertIn('PLAYWRIGHT_BLOB_OUTPUT_DIR=/tmp/blob\n', result.stdout)
+        self.assertTrue(result.stdout.rstrip().endswith('ARGS --reporter=list,blob'))
 
-    def test_appends_shard_and_blob_reporter_when_sharded(self):
+    def test_always_generates_blob_and_appends_shard_when_sharded(self):
+        result = self.run_tests(TEST_COMMAND='echo ARGS')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(result.stdout.rstrip().endswith('ARGS --reporter=list,blob'))
+        self.assertNotIn('--shard', result.stdout)
+
         result = self.run_tests(SHARD_INDEX='2', SHARD_TOTAL='3', TEST_COMMAND='echo ARGS')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('ARGS --shard=2/3 --reporter=blob', result.stdout)
+        self.assertIn('ARGS --reporter=list,blob --shard=2/3', result.stdout)
 
         result = self.run_tests(SHARD_TOTAL='3', TEST_COMMAND='printenv PLAYWRIGHT_BLOB_OUTPUT_DIR')
         self.assertTrue(result.stdout.rstrip().endswith('/tmp/blob'))
@@ -214,6 +220,7 @@ class RunTestsStepTest(unittest.TestCase):
             'github prefix': {'TEST_ENV': 'GITHUB_TOKEN=x'},
             'ld preload': {'TEST_ENV': 'LD_PRELOAD=/evil.so'},
             'base url override': {'TEST_ENV': 'PLAYWRIGHT_BASE_URL=https://x'},
+            'html output override': {'TEST_ENV': 'PLAYWRIGHT_HTML_OUTPUT_DIR=/x'},
             'missing equals': {'TEST_ENV': 'JUST_A_KEY'},
             'invalid key': {'TEST_ENV': '1KEY=x'},
             'invalid base url': {'BASE_URL': 'javascript:alert(1)'},
@@ -246,6 +253,137 @@ class PrepareStepTest(unittest.TestCase):
             with self.subTest(output=key):
                 parts = Path(outputs[key]).parts
                 self.assertFalse(any(part.startswith('.') for part in parts), outputs[key])
+
+
+FAKE_PLAYWRIGHT = """#!/usr/bin/env bash
+if [[ "$1" == "--version" ]]; then
+  echo "Version 1.2.3"
+  exit 0
+fi
+echo "fake-playwright $* html=${PLAYWRIGHT_HTML_OUTPUT_DIR:-}"
+"""
+
+
+class NpmWorkspacesTest(unittest.TestCase):
+    """npm workspaces instala o executável no node_modules/.bin da raiz."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / 'package.json').write_text(json.dumps({'private': True, 'workspaces': ['apps/*']}))
+        (self.root / 'package-lock.json').write_text('{}')
+        self.app = self.root / 'apps/e2e'
+        self.app.mkdir(parents=True)
+        (self.app / 'package.json').write_text(json.dumps({'name': 'e2e'}))
+        binary = self.root / 'node_modules/.bin/playwright'
+        binary.parent.mkdir(parents=True)
+        binary.write_text(FAKE_PLAYWRIGHT)
+        binary.chmod(0o755)
+        self.e2e = load(WORKFLOW)['jobs']['e2e']
+        result, self.outputs = run_script(
+            step(self.e2e, 'Prepare workspace and detect package manager')['run'],
+            {
+                'GITHUB_WORKSPACE': str(self.root), 'WORKING_DIRECTORY': 'apps/e2e',
+                'PACKAGE_MANAGER': 'detect', 'REPORT_PATH': 'playwright-report',
+                'RESULTS_PATH': 'test-results',
+            },
+            self.root,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_bin_path_includes_project_and_install_directories(self):
+        self.assertEqual(self.outputs['install-dir'], '.')
+        self.assertEqual(
+            self.outputs['bin-path'].split(':'),
+            [str(self.app / 'node_modules/.bin'), str(self.root / 'node_modules/.bin')],
+        )
+
+    def test_resolves_installs_and_runs_with_root_executable(self):
+        bin_path = self.outputs['bin-path']
+        result, values = run_script(
+            step(self.e2e, 'Resolve Playwright version')['run'], {'BIN_PATH': bin_path}, self.app
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(values['version'], '1.2.3')
+
+        for name in ('Install Playwright browsers', 'Install Playwright system dependencies'):
+            with self.subTest(step=name):
+                result, _ = run_script(
+                    step(self.e2e, name)['run'],
+                    {'BIN_PATH': bin_path, 'BROWSERS': 'chromium'},
+                    self.app,
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn('fake-playwright install', result.stdout)
+
+        result, _ = run_script(
+            step(self.e2e, 'Run Playwright tests')['run'],
+            {
+                'TEST_COMMAND': 'playwright test', 'TEST_ENV': '', 'SECRET_ENV': '', 'BASE_URL': '',
+                'SHARD_INDEX': '1', 'SHARD_TOTAL': '1', 'BLOB_PATH': '/tmp/blob', 'BIN_PATH': bin_path,
+            },
+            self.app,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('fake-playwright test --reporter=list,blob', result.stdout)
+
+
+class GenerateHtmlReportStepTest(unittest.TestCase):
+    """Sem sharding, o HTML vem do blob, mesmo sem reporter html no projeto."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        binary = self.root / 'bin/playwright'
+        binary.parent.mkdir()
+        binary.write_text(FAKE_PLAYWRIGHT)
+        binary.chmod(0o755)
+        self.blob = self.root / 'playwright-blob-report'
+        self.blob.mkdir()
+        self.e2e = load(WORKFLOW)['jobs']['e2e']
+        self.generate = step(self.e2e, 'Generate Playwright HTML report')
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_generate(self):
+        return run_script(
+            self.generate['run'],
+            {
+                'BIN_PATH': str(self.root / 'bin'), 'BLOB_PATH': str(self.blob),
+                'PLAYWRIGHT_HTML_OUTPUT_DIR': str(self.root / 'report'),
+            },
+            self.root,
+        )[0]
+
+    def test_merges_blob_into_html_report_path(self):
+        (self.blob / 'report.zip').write_bytes(b'')
+        result = self.run_generate()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(
+            f'fake-playwright merge-reports --reporter html {self.blob} html={self.root / "report"}',
+            result.stdout,
+        )
+
+    def test_warns_without_failing_when_tests_did_not_run(self):
+        result = self.run_generate()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('::warning::', result.stdout)
+        self.assertNotIn('fake-playwright', result.stdout)
+
+    def test_runs_even_when_tests_fail_and_before_upload(self):
+        names = [item['name'] for item in self.e2e['steps']]
+        self.assertTrue(self.generate['if'].startswith('always()'))
+        self.assertIn("steps.playwright.outcome == 'success'", self.generate['if'])
+        self.assertLess(names.index('Run Playwright tests'), names.index('Generate Playwright HTML report'))
+        self.assertLess(names.index('Generate Playwright HTML report'), names.index('Upload Playwright HTML report'))
+        self.assertEqual(
+            self.generate['env']['PLAYWRIGHT_HTML_OUTPUT_DIR'],
+            '${{ github.workspace }}/${{ steps.prepare.outputs.report-path }}',
+        )
 
 
 class SmokeCallerTest(unittest.TestCase):
