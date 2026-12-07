@@ -8,7 +8,7 @@ spec:
       namespace: nginx-gateway
       sectionName: https
   hostnames:
-    - apae-143-95-170-25.sslip.io
+    - apaeesperanca.org.br
   rules:
     - matches:
         - path:

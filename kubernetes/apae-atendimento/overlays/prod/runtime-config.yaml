@@ -7,5 +7,5 @@ data:
   BUCKET_NAME: apae-atendimento
   SPRING_FLYWAY_ENABLED: 'false'
   S3_ENDPOINT: http://minio.apae-storage.svc.cluster.local:9000
-  S3_EXTERNAL_ENDPOINT: https://s3.apae-143-95-170-25.sslip.io
+  S3_EXTERNAL_ENDPOINT: https://s3.apaeesperanca.org.br
   S3_REGION: us-east-1

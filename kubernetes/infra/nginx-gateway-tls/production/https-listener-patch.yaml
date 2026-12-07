@@ -11,7 +11,7 @@
       certificateRefs:
         - group: ""
           kind: Secret
-          name: apae-public-tls
+          name: apae-domain-tls
     allowedRoutes:
       namespaces:
         from: Selector
@@ -27,13 +27,13 @@
     name: https-s3
     protocol: HTTPS
     port: 443
-    hostname: s3.apae-143-95-170-25.sslip.io
+    hostname: s3.apaeesperanca.org.br
     tls:
       mode: Terminate
       certificateRefs:
         - group: ""
           kind: Secret
-          name: apae-s3-tls
+          name: apae-s3-domain-tls
     allowedRoutes:
       namespaces:
         from: Selector
