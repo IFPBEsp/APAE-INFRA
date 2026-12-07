@@ -1,24 +1,19 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-
 namespace: apae-dev
-
 resources:
-  - ../../base
-  - networkpolicy-atendimento.yaml
-  - networkpolicy-atendimento-app.yaml
-
+- ../../base
+- networkpolicy-atendimento.yaml
+- networkpolicy-atendimento-app.yaml
 components:
-  - ../../components/multipart-limit
-
+- ../../components/multipart-limit
 replicas:
-  - name: atendimento
-    count: 0
-  - name: atendimento-app
-    count: 0
-
+- name: atendimento
+  count: 0
+- name: atendimento-app
+  count: 0
 images:
-  - name: ghcr.io/ifpbesp/apae-atendimento-backend
-    newTag: dev
-  - name: ghcr.io/ifpbesp/apae-atendimento-frontend
-    newTag: dev
+- name: ghcr.io/ifpbesp/apae-atendimento-backend
+  newTag: dev
+- name: ghcr.io/ifpbesp/apae-atendimento-frontend
+  newTag: dev

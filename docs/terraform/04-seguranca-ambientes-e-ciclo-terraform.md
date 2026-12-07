@@ -6,6 +6,8 @@ Este documento cobre apenas os aspectos de segurança e operação necessários 
 
 Não define uma estratégia completa de segurança ou operação.
 
+As seções 13 a 15 descrevem os pipelines implementados na issue #89: apply com aprovação manual, detecção de drift e o procedimento de rollback.
+
 ---
 
 ## 1. Princípio do menor privilégio
@@ -120,7 +122,7 @@ Porém, saved plans podem carregar dados sensíveis e exigem controle cuidadoso 
 - vínculo com commit;
 - vínculo com ambiente.
 
-A issue #59 registra o padrão como alternativa recomendada para estudo de implementação, mas não define ainda o pipeline final.
+A issue #59 registra o padrão como alternativa recomendada para estudo de implementação, mas não definia o pipeline final. O pipeline implementado está descrito na seção 13.
 
 ---
 
@@ -142,7 +144,7 @@ reviewer autorizado
 job de apply
 ```
 
-No estágio atual, o estudo recomenda aprovação humana para mudanças críticas e produção.
+No estágio atual, o estudo recomenda aprovação humana para mudanças críticas e produção. Na implementação (issue #89), a aprovação é exigida pelo environment `terraform-apply` do GitHub, conforme a seção 13.
 
 ---
 
@@ -291,7 +293,99 @@ Isso reforça a separação de responsabilidades proposta pelo estudo.
 
 ---
 
-## 13. Referências
+## 13. Pipeline de apply com aprovação manual
+
+O workflow `.github/workflows/terraform-apply.yml` executa na `main` e separa a geração do plano da aplicação.
+
+```text
+push em main (terraform/**) ou workflow_dispatch em main
+  ↓
+job plan (terraform-apply-plan) → init → plan -out → cifra e publica tfplan.enc
+  ↓
+revisão do plano nos logs
+  ↓
+aprovação manual no environment terraform-apply
+  ↓
+job apply → baixa e decifra tfplan.enc → init → apply do plano salvo
+```
+
+Configure os environments do GitHub antes da primeira execução:
+
+| Environment | Proteção | Secrets |
+| --- | --- | --- |
+| `terraform-apply-plan` | Somente a branch `main`, sem revisores obrigatórios | `TF_TOKEN_APP_TERRAFORM_IO` com acesso para planejar no workspace e `TFPLAN_ARTIFACT_KEY` |
+| `terraform-apply` | Somente a branch `main`, com revisores obrigatórios e sem bypass administrativo | `TF_TOKEN_APP_TERRAFORM_IO` com acesso para aplicar no workspace e `TFPLAN_ARTIFACT_KEY` |
+
+Use o mesmo valor de `TFPLAN_ARTIFACT_KEY` nos dois environments. Gere uma chave dedicada e mantenha o valor nos secrets do GitHub. O workflow publica somente o arquivo cifrado, com retenção de um dia.
+
+O revisor consulta o resultado do `plan` nos logs antes de aprovar. O job `apply` baixa o artefato da mesma execução e aplica o arquivo decifrado sem recalcular o plano. O backend HCP Terraform da issue #87 fornece o lock do state. O grupo de concorrência do workflow impede dois applies simultâneos.
+
+---
+
+## 14. Detecção de drift
+
+A rotina de drift está em `.github/workflows/terraform-drift.yml` (issue #89). Configure o environment `terraform-drift` com `TF_TOKEN_APP_TERRAFORM_IO` e sem revisores obrigatórios para que o agendamento rode sem intervenção.
+
+```text
+schedule (diário) ou workflow_dispatch
+  ↓
+discover: lista os root modules de terraform/environments
+  ↓
+environment: terraform-drift → terraform plan -refresh-only -detailed-exitcode
+  ↓
+0 → sem divergência
+1 → erro no plan → o job reprova
+2 → divergência detectada → aviso e issue automática
+```
+
+O modo `-refresh-only` compara o state com os recursos reais. Mudanças pendentes de promoção no Git deixam de acionar o alerta por si só. Se o plano retornar `2`, o workflow abre uma issue com o ambiente e o link da execução, desde que ainda não exista uma issue aberta para esse ambiente.
+
+A análise da divergência segue a estratégia da [seção 11 do documento 03](03-bootstrap-state-locking-e-drift.md):
+
+```text
+drift detectado
+  ↓
+análise
+  ↓
+mudança via Git (PR)
+  ↓
+apply controlado
+```
+
+Drift detecta divergências; não as corrige automaticamente. Correção automática fica fora do escopo atual.
+
+---
+
+## 15. Procedimento de rollback
+
+Rollback de configuração é feito no Git, não por comando do Terraform:
+
+```bash
+git revert <commit-errado>
+git push origin <branch>
+```
+
+Em seguida, abrir e mesclar o PR para a branch principal. O push em `main` com mudanças em `terraform/**` re-dispara o pipeline de apply, que gera o plano no job `plan` e exige aprovação manual no environment `terraform-apply` antes de executar o job `apply`.
+
+```text
+git revert
+  ↓
+PR → merge em main
+  ↓
+pipeline de apply: job plan (plano cifrado como artefato)
+  ↓
+revisão do plano
+  ↓
+aprovação manual (terraform-apply)
+  ↓
+job apply reconcilia a infraestrutura
+```
+
+Como descrito na [seção 10](#10-rollback), `git revert` recupera a configuração anterior, mas não recupera dados nem recursos destruídos. Rollback de dados é responsabilidade da política de backup (issues #107 e #108).
+
+---
+
+## 16. Referências
 
 - HashiCorp — Running Terraform in Automation  
   <https://developer.hashicorp.com/terraform/tutorials/automation/automate-terraform>

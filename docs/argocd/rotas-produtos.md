@@ -70,8 +70,17 @@ redirect para HTTPS e o desafio ACME da #112.
    em janela acordada, mantendo a sincronização manual e registrando o SHA.
 3. Confirmar o modo cluster e a disponibilidade dos CRDs e do TLS da #112.
    Reaplicar o [bootstrap do Argo CD](../../ansible/docs/argocd-bootstrap-recovery.md)
-   para conceder `HTTPRoute` ao AppProject `apae`. Sincronizar manualmente a
-   Application `nginx-gateway` e conferir o listener `https` programado.
+   e verificar no AppProject `apae` em execução, antes de sincronizar os
+   produtos, se `spec.namespaceResourceWhitelist` inclui `HTTPRoute` no grupo
+   `gateway.networking.k8s.io` e `NetworkPolicy` no grupo `networking.k8s.io`.
+
+   ```bash
+   kubectl -n argocd get appproject apae -o \
+     'jsonpath={range .spec.namespaceResourceWhitelist[*]}{.group}{"/"}{.kind}{"\n"}{end}'
+   ```
+
+   Sincronizar manualmente a Application `nginx-gateway` e conferir o listener
+   `https` programado.
    Sincronizar `apae-root` manualmente para registrar as definições das filhas
    e conferir o overlay, namespace e revisão de cada Application.
 4. Disponibilizar os digests aprovados, configurações, segredos e réplicas
@@ -124,6 +133,29 @@ redirect para HTTPS e o desafio ACME da #112.
    produto. Se o rollback também reverter configuração ou imagem, revisar
    esse diff e sincronizar os recursos correspondentes com prune desativado.
 
+### Reverter NetworkPolicies seletivamente
+
+Se uma NetworkPolicy interromper um fluxo autorizado, retirar primeiro a
+HTTPRoute do produto pelo procedimento acima. Confirmar que o prefixo
+público deixou de encaminhar tráfego e manter a rota fechada durante a
+correção.
+
+1. Identificar a política e o fluxo afetados pela
+   [matriz de comunicação](../seguranca-gateway/matriz-comunicacao-cluster.md).
+   Em uma revisão aprovada, restaurar a última versão funcional da política
+   ou corrigir os seletores, origens e portas envolvidos. Manter as demais
+   políticas do produto e do namespace.
+2. Revisar o diff da Application filha e sincronizar manualmente apenas a
+   NetworkPolicy afetada, selecionando
+   `networking.k8s.io:NetworkPolicy:<nome-da-politica>`. Usar prune somente
+   se a revisão aprovada remover esse recurso específico e conferir sua
+   ausência no namespace antes de prosseguir.
+3. Com a entrada pública ainda fechada, confirmar que os fluxos necessários
+   voltaram a funcionar e que os acessos proibidos continuam bloqueados.
+   Repetir o aceite em janela de acesso restrito, pelo HTTPS definitivo,
+   antes de reabrir ao público. Registrar a política, a revisão, os digests
+   e os resultados dos dois tipos de fluxo.
+
 ### Conferir a configuração dos pods
 
 As configurações de ativação da Gestão Escolar e do Atendimento entram via
@@ -158,6 +190,31 @@ apenas nesse ambiente. Para o corte em `apae-prod`, revisar juntos a
 admissão do namespace no listener, as HTTPRoutes e os Services locais dos
 overlays de produção e as políticas aplicáveis ao mesmo namespace. Manter
 um único conjunto de rotas para cada par hostname e prefixo no corte.
+
+### Condições para ativar a entrada pública e o rate limit por IP
+
+Liberar a entrada pública e ativar o rate limit por IP da
+[#115](https://github.com/IFPBEsp/APAE-INFRA/issues/115) somente após validar
+os produtos com as imagens reais nos digests aprovados, pelo hostname HTTPS
+definitivo e com a topologia efetiva do Gateway. Usar uma janela de acesso
+restrito para o aceite e registrar as evidências por produto.
+
+- Conferir a origem observada pelo Gateway com um cliente de IP de saída
+  conhecido e validar as origens HTTP aceitas e rejeitadas pela aplicação,
+  incluindo `Origin` e o preflight onde se aplicar.
+- Conferir os cabeçalhos de origem no Gateway e nos proxies intermediários.
+  Validar a remoção de `Forwarded`, `X-Forwarded-For` e
+  `X-Forwarded-Prefix` e os valores observados de `X-Real-IP`,
+  `X-Forwarded-Proto` e `X-Forwarded-Host`. Usar para o rate limit o IP
+  de origem validado no Gateway.
+- Exercitar os fluxos autorizados e bloqueados da
+  [matriz de comunicação](../seguranca-gateway/matriz-comunicacao-cluster.md),
+  incluindo a conectividade exigida pelas aplicações e a negativa de acesso
+  direto aos serviços internos.
+
+Consultar as
+[evidências de origem no Gateway](../seguranca-gateway/evidencias-origem-gateway.md#aceite-com-os-produtos)
+para preparar o aceite com os produtos.
 
 ## Validação funcional e evidências
 
@@ -291,8 +348,9 @@ leitura das variáveis nos containers segue para a janela de ativação.
    `kubernetes/apae-atendimento/overlays/dev-public` pelo Git. Sincronizar
    ConfigMap e Deployments na ordem descrita acima e confirmar os valores
    nos pods. Sincronizar a rota, conferir `Accepted` e `ResolvedRefs` e
-   então sincronizar as políticas de upload do #182. Repetir a matriz no
-   hostname compartilhado. Na migração de domínio, atualizar a origem
+   então sincronizar as políticas de upload do #182. Repetir a matriz em
+   janela de acesso restrito e cumprir as condições de ativação pública
+   antes de liberar o Atendimento. Na migração de domínio, atualizar a origem
    `FRONT_END_URL` junto com o hostname da rota.
 
 ## Incluir uma aplicação
