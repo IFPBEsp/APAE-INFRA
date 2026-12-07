@@ -1,5 +1,12 @@
 # Documentação do APAE-INFRA
 
+## Pontos de entrada
+
+- [Visão geral da arquitetura e evidências operacionais](visao-geral-arquitetura.md)
+- [Manifests e sincronização das Applications](../argocd/README.md)
+- [Fluxo Terraform e configuração do GitHub](fluxo-terraform.md)
+- [Observabilidade no IDE.IA e escopo da atualização](visao-geral-arquitetura.md#responsabilidades)
+
 ## Guias e estudos
 
 - [Estratégia de backup e recuperação da VPS e aplicações](backup/README.md)
@@ -8,6 +15,10 @@
 - [Estudo de Ansible para gerenciamento da VPS](ansible/README.md)
 - [Alternância operacional entre Compose e K3s](../ansible/docs/runtime-mode.md)
 - [Evidências de validação da alternância](../ansible/docs/runtime-mode-evidence.md)
+- [Acesso e verificação do k3s](../ansible/docs/k3s-access.md)
+- [Bootstrap e recuperação do ArgoCD](../ansible/docs/argocd-bootstrap-recovery.md)
+- [Evidências da validação das Applications e overlays](argocd/validacao-applications-overlays.md)
+- [Terraform para configurações de repositório](../terraform/environments/github/README.md)
 - [Renovação automática do TLS no modo Compose](../ansible/docs/runtime-tls.md)
 - [Estudo de NGINX e Gateway API](nginx/README.md)
 - [Estudo de Terraform e GitOps](terraform/README.md)
