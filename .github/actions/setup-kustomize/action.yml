@@ -24,5 +24,7 @@ runs:
         echo "${KUSTOMIZE_SHA256}  ${archive}" | sha256sum --check -
         tar -xzf "$archive" -C "$tools" kustomize
         chmod 0755 "$tools/kustomize"
-        [[ "$("$tools/kustomize" version)" == "v${KUSTOMIZE_VERSION}" ]]
+        version="$("$tools/kustomize" version)"
+        echo "$version"
+        [[ "$version" == "v${KUSTOMIZE_VERSION}" ]]
         echo "$tools" >> "$GITHUB_PATH"

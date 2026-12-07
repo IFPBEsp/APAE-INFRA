@@ -19,6 +19,7 @@ on:
       - '.github/workflows/commitlint*.yml'
       - '.github/workflows/gitleaks.yml'
       - '.github/workflows/k8s-lint.yml'
+      - '.github/workflows/k8s-lint-reusable.yml'
       - '.github/workflows/workflow-lint.yml'
       - '.github/workflows/gitops-workflows-test.yml'
       - 'tests/test_update_image_overlay.py'

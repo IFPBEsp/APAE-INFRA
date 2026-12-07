@@ -3,6 +3,8 @@
 ## Guias e estudos
 
 - [Estratégia de backup e recuperação da VPS e aplicações](backup/README.md)
+- [Validação de capacidade e orçamento da VPS](capacidade/01-orcamento-e-capacidade-vps.md)
+- [Relatório de cenários e limitações de capacidade da VPS](capacidade/02-relatorio-cenarios-e-recomendacoes.md)
 - [Estudo de Ansible para gerenciamento da VPS](ansible/README.md)
 - [Alternância operacional entre Compose e K3s](../ansible/docs/runtime-mode.md)
 - [Evidências de validação da alternância](../ansible/docs/runtime-mode-evidence.md)
@@ -21,6 +23,7 @@
 - [Workflow reutilizável de lint e auditoria de segurança do GitHub Actions](workflows/reusable-workflow-lint.md)
 - [Workflow de aplicação protegida do Ansible](workflows/ansible-apply.md)
 - [Workflow reutilizável de testes E2E com Playwright](workflows/reusable-playwright.md)
+- [Índice de workflows do GitHub Actions](workflows/README.md)
 - [ADRs](adr/)
   - [ADR 001 — Remoção de HEALTHCHECK das imagens Distroless](adr/001-remocao-healthchecks.md)
   - [ADR 002 — Estratégia GitOps para Terraform e ArgoCD](adr/002-estrategia-gitops-terraform.md)
