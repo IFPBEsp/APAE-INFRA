@@ -10,7 +10,8 @@ module.exports = defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  // Sem reporter configurado de propósito: o workflow reutilizável deve gerar
+  // o relatório HTML mesmo quando o projeto usa apenas o reporter padrão.
   use: {
     baseURL: externalBaseURL || `http://127.0.0.1:${port}`,
     trace: 'on-first-retry',
