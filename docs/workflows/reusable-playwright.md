@@ -12,7 +12,7 @@ O workflow `.github/workflows/reusable-playwright.yml` padroniza a execução de
 
 ## Como utilizar
 
-No repositório da aplicação, adicione um job que chama o workflow reutilizável. O caso típico é rodar os testes E2E depois do build, usando `needs`:
+No repositório da aplicação, adicione um job que chama o workflow reutilizável. O caso típico é rodar os testes E2E depois do CI do frontend, usando `needs`:
 
 ```yaml
 name: CI
@@ -42,7 +42,14 @@ jobs:
       browsers: chromium
 ```
 
-O projeto chamado precisa ter `@playwright/test` nas `devDependencies`, um lockfile versionado e um `playwright.config` no `working-directory`.
+O projeto chamado precisa ter `@playwright/test` nas `devDependencies`, um lockfile versionado e um `playwright.config` no `working-directory`. Em monorepos com npm ou pnpm workspaces, o executável do Playwright é procurado no `node_modules/.bin` do `working-directory` e também no do diretório de instalação (a raiz do workspace).
+
+O `needs: [build]` só define a ordem e impede que o E2E rode se o CI do frontend falhar. O job E2E roda em **outro runner** e não recebe nada que o job `build` gerou, como a pasta `.next`. Por isso, a aplicação testada precisa vir de uma de duas fontes:
+
+- **build no próprio job E2E:** o `webServer` do `playwright.config` gera o build e sobe a aplicação. Veja o exemplo em [Ciclo de vida da aplicação](#ciclo-de-vida-da-aplicação-webserver-ou-url-externa);
+- **aplicação já implantada:** informe a URL em `base-url`.
+
+O workflow não baixa artefatos de outros jobs.
 
 ### Exemplo completo
 
@@ -94,9 +101,11 @@ O projeto chamado precisa ter `@playwright/test` nas `devDependencies`, um lockf
 
 | Artefato | Quando | Conteúdo | Retenção |
 | --- | --- | --- | --- |
-| `<prefixo>-report` | Sempre | Relatório HTML (mesclado, quando há sharding). | `retention-days` |
+| `<prefixo>-report` | Sempre | Relatório HTML gerado pelo workflow, com os traces e screenshots das falhas (mesclado, quando há sharding). | `retention-days` |
 | `<prefixo>-results` | Sempre, se a pasta existir | Traces, screenshots e vídeos. Com sharding, um por shard: `<prefixo>-results-<n>`. | `retention-days` |
 | `<prefixo>-blob-<n>` | Apenas com sharding | Blob report intermediário de cada shard. | 1 dia |
+
+O relatório HTML não depende dos reporters do `playwright.config`. O workflow sempre executa os testes com `--reporter=list,blob`: o `list` mostra o andamento no log, e o blob guarda os resultados. Depois dos testes, mesmo quando eles falham, o workflow converte o blob em HTML no `report-path` com `playwright merge-reports`. Com sharding, essa conversão acontece no job `merge-reports`. Como `--reporter` na linha de comando substitui os reporters do `playwright.config`, reporters extras do projeto (por exemplo, JUnit) não são gerados no CI.
 
 Os uploads usam `if: always()`, então os artefatos ficam disponíveis justamente quando os testes quebram. Para abrir o relatório localmente, baixe o artefato e rode `npx playwright show-report <pasta>`; para um trace, `npx playwright show-trace <arquivo>.zip` ou [trace.playwright.dev](https://trace.playwright.dev/).
 
@@ -130,10 +139,10 @@ O risco do runner nativo é uma atualização da imagem do GitHub quebrar depend
 
 O workflow aceita os dois modos, e a escolha fica no `playwright.config` do projeto:
 
-- **`webServer` (padrão):** o Playwright sobe a aplicação antes dos testes, por exemplo com `pnpm start` depois de um build. Bom para PRs.
+- **`webServer` (padrão):** o Playwright gera o build e sobe a aplicação no próprio job E2E antes dos testes. Bom para PRs.
 - **URL externa:** com `base-url`, o workflow exporta `PLAYWRIGHT_BASE_URL`. Bom para validar homologação depois de um deploy.
 
-Configuração que suporta os dois modos:
+Configuração que suporta os dois modos, para uma aplicação Next.js:
 
 ```js
 const externalBaseURL = process.env.PLAYWRIGHT_BASE_URL;
@@ -142,20 +151,28 @@ export default defineConfig({
   use: { baseURL: externalBaseURL || 'http://127.0.0.1:3000' },
   webServer: externalBaseURL
     ? undefined
-    : { command: 'pnpm start', url: 'http://127.0.0.1:3000', reuseExistingServer: !process.env.CI },
+    : {
+        // O build é gerado aqui porque o job E2E não recebe a .next do job de build.
+        command: process.env.CI ? 'pnpm build && pnpm start' : 'pnpm dev',
+        url: 'http://127.0.0.1:3000',
+        reuseExistingServer: !process.env.CI,
+        timeout: 180_000,
+      },
 });
 ```
+
+As variáveis de `test-env` e `E2E_SECRET_ENV` chegam ao processo do Playwright e, por consequência, ao comando do `webServer`. É por elas que se passam ao build as variáveis `NEXT_PUBLIC_*` de que ele precisar.
 
 ### Paralelismo e sharding
 
 Basta informar `shard-total`. O workflow:
 
 1. gera uma matriz com um job por shard;
-2. acrescenta `--shard=<n>/<total> --reporter=blob` ao final do `test-command`;
+2. acrescenta `--reporter=list,blob --shard=<n>/<total>` ao final do `test-command`;
 3. publica o blob report de cada shard;
 4. mescla os blobs em um único relatório HTML (`<prefixo>-report`) no job `merge-reports`, com a mesma versão do Playwright do projeto.
 
-Como os argumentos vão no final do comando, o `test-command` precisa repassá-los ao `playwright test`. `playwright test`, `pnpm exec playwright test` e `pnpm run e2e` repassam. Com `npm run`, inclua `--`: `npm run test:e2e --`. Com sharding, `--reporter=blob` substitui os reporters do `playwright.config`. Isso é intencional, porque o relatório final é gerado no merge. A matriz usa `fail-fast: false`, então todos os shards rodam até o fim mesmo que algum falhe.
+O workflow acrescenta argumentos ao final do `test-command`: `--reporter=list,blob` sempre, e `--shard` quando há sharding. Por isso, o comando precisa repassá-los ao `playwright test`. `playwright test`, `pnpm exec playwright test` e `pnpm run e2e` repassam. Com `npm run`, inclua `--`: `npm run test:e2e --`. A matriz usa `fail-fast: false`, então todos os shards rodam até o fim mesmo que algum falhe.
 
 Use sharding só quando a suíte demorar mais do que alguns minutos. Cada shard instala dependências e navegadores de novo, e para suítes pequenas isso custa mais tempo de CI do que economiza.
 
