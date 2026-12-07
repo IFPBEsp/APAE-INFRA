@@ -34,8 +34,9 @@ inventário de teste é `localhost` com conexão local, sem SSH e sem sudo.
 - Trava por `mkdir` atômico em `/run/lock/apae-test-<id>`, respeitando a
   validação de caminho da role, e sua liberação por `rmdir`.
 - `wait_for` nas portas locais: um listener real em uma porta do Compose ou do cluster
-  simula um processo fora do Docker; a API na porta 6443 é aberta pelo teste
-  quando o cenário exige o K3s respondendo.
+  simula um processo fora do Docker. A porta 6443 da API é aberta por um
+  simulador no próprio teste somente enquanto o K3s simulado está ativo, como
+  aconteceria na VPS; o `/readyz` do dublê só responde com a porta aberta.
 - `openssl x509` sobre um certificado gerado para o teste.
 - Coleta real de memória e disco (`setup`), com limites mínimos reduzidos.
 - Escrita do arquivo de modo e criação do seu diretório.
@@ -50,6 +51,7 @@ inventário de teste é `localhost` com conexão local, sem SSH e sem sudo.
 | `systemctl` (inclusive o módulo `systemd_service`) | Mesmo dublê; mantém `ActiveState` e habilitação das unidades. |
 | `pgrep`, `ss`, `iptables`, `ip6tables` | Mesmo dublê. |
 | `k3s kubectl`, `k3s-killall.sh` | Mesmo dublê, nos caminhos definidos no inventário. |
+| API do K3s na porta 6443 | Listener real, aberto e fechado pelo teste conforme o estado do serviço `k3s` simulado. |
 | Núcleo de renovação TLS | Mesmo dublê; responde `TLS_UNCHANGED`. O script real tem testes próprios em `tests/test_runtime_tls.py`. |
 | Caminhos do host | Diretórios temporários para projetos Compose, binários e registro do modo. |
 | Portas 80, 443 e 9003 | Portas livres sorteadas, sobrescritas no inventário de teste. |
@@ -94,6 +96,8 @@ seleção de serviços seja detectado.
 | Verificação HTTPS falha | Compose | Modo inalterado; estado parcial informado | `test_compose_http_check_failure_does_not_record_mode` |
 | Rollout obrigatório falha | cluster | Modo inalterado; aplicações Compose continuam paradas | `test_cluster_rollout_failure_does_not_record_mode` |
 | K3s não inicia | cluster | Modo inalterado; estado parcial informado | `test_k3s_start_failure_does_not_record_mode` |
+| K3s inicia, mas a porta 6443 não abre | cluster | Falha na espera da porta, antes de `/readyz`; modo inalterado | `test_k3s_api_port_closed_does_not_record_mode` |
+| MinIO cai depois que o K3s sobe | cluster | Rollouts concluídos, verificação final dos dados falha; modo inalterado | `test_cluster_data_service_failure_after_start_does_not_record_mode` |
 | MinIO cai durante a troca | Compose | Verificação final falha; modo inalterado | `test_data_service_failure_after_switch_does_not_record_mode` |
 | PostgreSQL parado antes | ambos | Falha no pré-check sem nenhuma alteração | `test_stopped_data_service_aborts_without_changes` |
 | Volume de dados incorreto | cluster | Falha no pré-check sem nenhuma alteração | `test_wrong_data_volume_aborts_without_changes` |
@@ -115,9 +119,9 @@ renovação TLS → `up` de cada projeto na ordem do inventário → `nginx -t` 
 registro do modo.
 
 Cluster: `stop` de cada projeto na ordem inversa → conferir portas → iniciar
-`k3s-api-firewall` → conferir regras IPv4 e IPv6 → iniciar K3s → `/readyz` →
-nós `Ready` → rollout de cada componente na ordem do inventário → registro
-do modo.
+`k3s-api-firewall` → conferir regras IPv4 e IPv6 → iniciar K3s → porta 6443 → `/readyz` →
+nós `Ready` → rollout de cada componente na ordem do inventário →
+verificação final dos dados → registro do modo.
 
 ## Execução local
 
