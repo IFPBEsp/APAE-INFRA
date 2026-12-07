@@ -24,7 +24,7 @@ Foram avaliadas três abordagens consolidadas no ecossistema cloud-native:
 | **Arquitetura no GitOps** | Nativa. Gera CRDs `SealedSecret` versionados no Git. O controller dentro do cluster descriptografa em `Secret` nativo. | Cifra arquivos YAML no Git. Exige plugin/CMP customizado no ArgoCD Repo Server para descriptografar antes do apply. | Sincroniza segredos de provedores externos (AWS Secrets Manager, GCP SM, Vault) para `Secrets` K8s. |
 | **Consumo de Recursos (VPS 4 GB)** | **Muito Baixo** (~15 a 30 MB de RAM, <0.05 vCPU). Controller em Go enxuto e estático. | **Quase Nulo** no cluster em repouso; consome CPU no Repo Server a cada sync do ArgoCD. | **Moderado/Alto** (~100 a 250 MB de RAM) para o operador, mais o consumo do Vault se for self-hosted (+500 MB). |
 | **Complexidade Operacional** | **Baixa**. O desenvolvedor necessita apenas do utilitário CLI `kubeseal` e do certificado público (offline). | **Média**. Gerenciamento de chaves privadas age distribuídas entre devs, CI e montadas no container do ArgoCD. | **Alta**. Exige gerenciar serviços externos de cofre ou arcar com custos adicionais de nuvem externa. |
-| **Segurança e Superfície de Ataque** | Chave privada no controller em `kube-system` e na cópia de recuperação cifrada. O fluxo de cifragem compartilha somente a chave pública. | A chave privada age precisa residir descriptografada no pod `argocd-repo-server`. | Depende de credenciais de longa duração ou federação OIDC com o provedor de nuvem. |
+| **Segurança e Superfície de Ataque** | Chave privada do controller em `kube-system`, com requisito de cópia cifrada fora do cluster para recuperação. O fluxo de cifragem compartilha somente a chave pública. | A chave privada age precisa residir descriptografada no pod `argocd-repo-server`. | Depende de credenciais de longa duração ou federação OIDC com o provedor de nuvem. |
 | **Integração com ArgoCD** | Imediata e transparente. ArgoCD trata `SealedSecret` como qualquer recurso K8s nativo. | Complexa. Exige Sidecars de Config Management Plugin (CMP) ou substituição de binários do ArgoCD. | Transparente para o ArgoCD, mas introduz reconciliação assíncrona entre ESO e o provedor externo. |
 
 ## Decisão
@@ -35,7 +35,7 @@ Adotar o **Sealed Secrets (Bitnami)** como ferramenta padrão de gestão e entre
 
 1. **Eficiência para o Hardware (VPS 4 GB RAM)**: O controller consome recursos mínimos em repouso e não exige a execução de instâncias dedicadas de servidores de cofre (ex: HashiCorp Vault).
 2. **Integração GitOps "Zero-Touch" no ArgoCD**: O ArgoCD não precisa de plugins customizados, sidecars de descriptografia ou chaves privadas montadas no `argocd-repo-server`. O manifesto `SealedSecret` é comitado no Git como qualquer outro manifesto Kubernetes e aplicado diretamente pelo ArgoCD.
-3. **Criptografia Assimétrica Segura**: Os desenvolvedores e pipelines utilizam apenas a **chave pública** (certificado `.pem`) para criptografar os dados via CLI `kubeseal`. A descriptografia exige a chave privada, mantida no controller e na cópia de recuperação cifrada sob custódia da infraestrutura.
+3. **Criptografia Assimétrica Segura**: Os desenvolvedores e pipelines utilizam apenas a **chave pública** (certificado `.pem`) para criptografar os dados via CLI `kubeseal`. A descriptografia exige a chave privada do controller. A recuperação exige uma cópia cifrada das chaves fora do cluster, sob custódia da infraestrutura.
 4. **Isolamento por Escopo**: Por padrão, adota-se o escopo `strict`, garantindo que um segredo cifrado para determinado recurso e namespace não possa ser descriptografado em outro namespace ou sob outro nome, prevenindo vazamentos entre tenants.
 
 ## Papel no Fluxo GitOps
@@ -80,4 +80,4 @@ Adotar o **Sealed Secrets (Bitnami)** como ferramenta padrão de gestão e entre
 ## Consequências
 
 - A reconciliação preserva o vínculo entre cluster, namespace e nome do Secret. Mudar o destino exige nova cifragem para o escopo correspondente.
-- Recuperar o cluster requer restaurar as chaves privadas necessárias antes de reconciliar os manifestos existentes. A validação da recuperação está na [#108](https://github.com/IFPBEsp/APAE-INFRA/issues/108).
+- Recuperar o cluster requer restaurar as chaves privadas necessárias antes de reconciliar os manifestos existentes. O [PR #141](https://github.com/IFPBEsp/APAE-INFRA/pull/141) registra o ensaio de restauração das chaves em um cluster descartável. O registro da evidência de custódia da cópia cifrada das chaves de produção fica na [#108](https://github.com/IFPBEsp/APAE-INFRA/issues/108).
