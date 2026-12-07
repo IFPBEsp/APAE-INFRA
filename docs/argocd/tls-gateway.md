@@ -21,11 +21,20 @@ certificado via HTTP-01.
 
 ## Preparar e ativar
 
-1. Concluir a [adoção da #111](nginx-gateway-fabric.md), incluindo a configuração
-   de sync da raiz e o bootstrap dos projetos pelo
-   [Ansible](../../ansible/docs/argocd-bootstrap-recovery.md). Confirmar que o
-   Gateway está `Programmed=True`, que o modo ativo é cluster e que as portas
-   TCP 80 e 443 serão atendidas pelo data plane.
+1. Concluir a [adoção da #111](nginx-gateway-fabric.md) e aplicar pelo
+   [Ansible](../../ansible/docs/argocd-bootstrap-recovery.md) o bootstrap da
+   revisão aprovada que inclui o [PR #133](https://github.com/IFPBEsp/APAE-INFRA/pull/133).
+   Confirmar no cluster que os AppProjects e a Application `apae-root`
+   refletem essa revisão e que a raiz descobre as Applications de destino.
+   Conferir que o modo ativo é cluster e que o Compose liberou as portas
+   TCP 80 e 443. Antes do HTTP-01, verificar o `hostPort` 80 no data plane e
+   testar o HTTP de fora da VPS. Após ativar o listener HTTPS, conferir o
+   `hostPort` 443 e testar o HTTPS de fora da VPS.
+   Usar o [fluxo de alternância](../../ansible/docs/runtime-mode.md) da revisão
+   que inclui o wrapper de renovação TLS. Nessa revisão, o wrapper e os
+   playbooks compartilham a trava `/run/lock/apae-runtime-mode`. Registrar a
+   versão efetivamente em uso na VPS no
+   [aceite do corte definitivo #169](https://github.com/IFPBEsp/APAE-INFRA/issues/169).
 2. Confirmar o IPv4 público no provedor e na entrada efetiva do Gateway. De uma
    estação externa à VPS, gerar o hostname e conferir que o DNS público retorna
    esse IPv4. A porta 80 precisa responder de fora e a URL do desafio também
@@ -45,11 +54,13 @@ certificado via HTTP-01.
    mesma revisão.
    Se houver uma caixa institucional de operações para ACME, configurar
    `spec.acme.email` nos dois Issuers.
-4. Sincronizar a raiz para registrar a Application `cert-manager`. Confirmar
-   que os CRDs `gateways.gateway.networking.k8s.io` e
-   `httproutes.gateway.networking.k8s.io` estão estabelecidos antes do sync do
-   cert-manager. Sincronizar `cert-manager` pelo ArgoCD e aguardar
-   `Synced/Healthy`, incluindo o webhook e a verificação de inicialização.
+4. Sincronizar a raiz para registrar a Application `cert-manager`. Antes
+   de sincronizá-la, confirmar os CRDs `gateways.gateway.networking.k8s.io` e
+   `httproutes.gateway.networking.k8s.io` com `Established=True`, a Application
+   `nginx-gateway-fabric` em `Synced/Healthy`, o `GatewayClass/nginx` com
+   `Accepted=True` e o `Gateway/apae-gateway` com `Programmed=True`. Em seguida,
+   sincronizar `cert-manager` e aguardar `Synced/Healthy`, incluindo o webhook
+   e a verificação de inicialização.
 5. Alterar `spec.source.path` de
    [nginx-gateway.yaml](../../argocd/apps/infra/nginx-gateway.yaml) para
    `kubernetes/infra/nginx-gateway-tls/staging` na revisão Git adotada pela
@@ -151,6 +162,23 @@ O teste HTTPS chegou ao Gateway, que retornou `404` com a cadeia válida.
 Os testes de endpoints, cookies, callbacks e demais configurações das
 aplicações serão realizados com as rotas de produto da #113.
 
+### Estado deixado na VPS
+
+Em 01/12/2026, a verificação confirmou a VPS em modo cluster, com k3s ativo
+e o data plane usando `hostPort` 80 e 443. A raiz `apae-root` estava
+`Synced/Healthy`, seguindo `main` na revisão `1e95556a`. A filha
+`nginx-gateway` permanecia fixada no commit `55e7088`, com o overlay
+`kubernetes/infra/nginx-gateway-tls/production`, em `Synced/Healthy`.
+O controlador `nginx-gateway-fabric` e o `cert-manager` também estavam
+`Synced/Healthy`.
+
+Os dois listeners estavam `Programmed=True` e `ResolvedRefs=True`, e os
+certificados de staging e produção estavam `Ready=True`. A porta 80
+retornou `302` preservando o path e a query string. A porta 443 serviu TLS
+válido e retornou `404` para `/`. O namespace `apae-dev` estava sem rotas
+publicadas e com os Deployments de produto em zero réplicas. A promoção
+segue o fluxo de bootstrap acima e o aceite da #169.
+
 ## Segredos e recuperação
 
 A política da [#93](https://github.com/IFPBEsp/APAE-INFRA/issues/93) usa
@@ -176,9 +204,23 @@ namespace antes da publicação. O Git contém apenas referências aos Secrets.
    Secret sumiu, observar a reemissão automática. Para forçar renovação de um
    certificado existente após resolver a causa, usar `cmctl renew`.
 4. Se for preciso voltar ao Gateway HTTP durante a implantação inicial,
-   retirar primeiro a rota de redirecionamento. Reverter a Application para
-   a revisão/path anterior, revisar o diff e sincronizar sem purgar CRDs,
-   emissores ou certificados válidos.
+   apontar a Application `nginx-gateway` para a revisão e o overlay HTTP
+   anteriores, com sync manual. Revisar o diff e confirmar que
+   `HTTPRoute/apae-http-redirect` aparece como recurso a remover. Antes de
+   sincronizar o Gateway, selecionar **somente** essa HTTPRoute no Argo CD
+   e executar o sync com **Prune**. Pela CLI, após conferir a revisão:
+
+   ```bash
+   argocd app sync nginx-gateway --prune \
+     --resource gateway.networking.k8s.io:HTTPRoute:apae-http-redirect
+   ```
+
+   Confirmar que a rota foi removida e que a porta 80 deixou de enviar o
+   redirect para HTTPS. Só então sincronizar seletivamente
+   `Gateway/apae-gateway`, com prune desativado, para retirar o listener
+   `https`. Aguardar o rollout e revalidar o listener HTTP e o acesso
+   externo pela porta 80. Preservar CRDs, Issuers, Certificates e Secrets
+   TLS válidos durante a reversão.
 
 ## Inventário de configurações dependentes de hostname
 

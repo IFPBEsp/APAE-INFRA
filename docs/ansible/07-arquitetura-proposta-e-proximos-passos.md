@@ -1,5 +1,7 @@
 # 07 — Arquitetura proposta e próximos passos
 
+> Este estudo preserva o ponto de partida e as alternativas avaliadas. Consulte o [índice Ansible](README.md#implementação-e-operação) e a [visão geral da arquitetura](../visao-geral-arquitetura.md) para o estado integrado e as evidências de operação.
+
 [← Índice do estudo](README.md)
 
 Este documento consolida as decisões do estudo e serve como referência arquitetural para a implementação. Os documentos 01–06 detalham requisitos, alternativas, responsabilidades, bootstrap, segurança e fluxo operacional. **A arquitetura descrita é proposta, não uma implantação concluída.**

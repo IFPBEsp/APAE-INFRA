@@ -17,9 +17,9 @@ Pull Request
         ↓
 Revisão
         ↓
-Merge
+Merge na main do APAE-INFRA
         ↓
-ArgoCD
+Sync manual no ArgoCD
         ↓
 Kubernetes
 ```
@@ -45,6 +45,12 @@ Toda mudança persistente deve ser realizada no Git e seguir o fluxo de revisão
 ---
 
 ## 6.2 Sincronização
+
+A raiz e as Applications de homologação e produção acompanham a `main` do
+APAE-INFRA e exigem sync manual, conforme a [#106](https://github.com/IFPBEsp/APAE-INFRA/issues/106).
+Os overlays desses ambientes são `dev` e `prod`. A [#210](https://github.com/IFPBEsp/APAE-INFRA/issues/210)
+acompanha a proposta de sincronização automática futura. Veja as políticas
+por Application no [guia GitOps](../argocd/fluxo-argocd.md#política-de-sincronização).
 
 Caso o ArgoCD indique um recurso como `OutOfSync`, a causa da divergência deve ser analisada antes de aplicar alterações manuais.
 

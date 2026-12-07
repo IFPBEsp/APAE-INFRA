@@ -1,17 +1,13 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-
 namespace: apae-dev
-
 resources:
-  - ../../base
-  - networkpolicy-site-comemorativo.yaml
-  - httproute.yaml
-
+- ../../base
+- networkpolicy-site-comemorativo.yaml
+- httproute.yaml
 replicas:
-  - name: site-comemorativo
-    count: 0
-
+- name: site-comemorativo
+  count: 0
 images:
-  - name: ghcr.io/ifpbesp/apae-site-comemorativo
-    newTag: dev
+- name: ghcr.io/ifpbesp/apae-site-comemorativo
+  newTag: dev
