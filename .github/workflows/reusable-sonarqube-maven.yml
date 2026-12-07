@@ -62,6 +62,12 @@ on:
         type: number
         default: 300
 
+      use-mvnw:
+        description: "Usar ./mvnw quando disponível (false força o uso do mvn do sistema)"
+        required: false
+        type: boolean
+        default: false
+
     secrets:
       SONAR_TOKEN:
         description: "Token de autenticação no SonarCloud / SonarQube"
@@ -102,6 +108,7 @@ jobs:
           COVERAGE_EXCLUSIONS: ${{ inputs.coverage-exclusions }}
           COVERAGE_REPORT_PATH: ${{ inputs.coverage-report-path }}
           MAVEN_ARGS_INPUT: ${{ inputs.maven-args }}
+          USE_MVNW_INPUT: ${{ inputs.use-mvnw }}
           QUALITY_GATE_TIMEOUT: ${{ inputs.quality-gate-timeout }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           IS_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == true }}
@@ -134,7 +141,7 @@ jobs:
             exit 1
           fi
 
-          if [[ -f "$project_dir/mvnw" ]]; then
+          if [[ "$USE_MVNW_INPUT" == "true" && -f "$project_dir/mvnw" ]]; then
             if [[ ! -x "$project_dir/mvnw" ]]; then
               chmod +x "$project_dir/mvnw"
             fi
