@@ -10,7 +10,7 @@ Este documento descreve o caminho percorrido desde um commit em um repositório 
 - [**apae-site-comemorativo**](https://github.com/IFPBEsp/apae-site-comemorativo)
 - **APAE-INFRA**
 
-Os quatro primeiros são repositórios de aplicação. Cada um segue exatamente o mesmo fluxo, de forma independente dos demais.
+Os quatro primeiros são repositórios de aplicação. Os workflows de cada produto validam seu código. A publicação e a promoção seguem o contrato comum da #106.
 
 ## Etapas do fluxo
 
@@ -20,11 +20,10 @@ O desenvolvedor abre um PR a partir de uma feature branch em um dos quatro repos
 
 ### 2. Pipeline de CI (GitHub Actions)
 
-A #106 padronizará a publicação rastreável a partir da `main`. O fluxo previsto
-para cada repositório de aplicação passa por um pipeline de CI em 3 estágios, conforme o código avança até a branch principal:
+A #106 integrou o contrato de publicação rastreável a partir da `main`. Os produtos participam do fluxo conforme seus workflows e ambientes forem configurados:
 
 1. **PR para a `dev`** — dispara a pipeline de validação da feature: lint, testes, build e validação do Dockerfile.
-2. **Merge na `dev`** — abre um novo PR para a `main`, que dispara a pipeline de validação de integração: testes completos e testes de integração.
+2. **Promoção do código para `main`** — segue a revisão e os checks aplicáveis no repositório de origem.
 3. **Merge na `main`** — dispara a pipeline de build da release: testes finais, build da imagem Docker, scan de segurança e versionamento.
 
 > **Origem da imagem:** a infraestrutura aceita somente imagens do commit atual
@@ -57,7 +56,7 @@ publicação dos workflows descritos em
 [Publicação a partir da main](workflows/publicacao-main-produtos.md).
 Veja também [inputs, credenciais e exemplos de integração](workflows/update-image-overlay.md).
 
-Os caminhos confirmados no PR #120 são:
+Os caminhos dos overlays de homologação são:
 
 | Produto | Overlay |
 | --- | --- |
@@ -68,10 +67,10 @@ Os caminhos confirmados no PR #120 são:
 
 Os overlays precisam existir em `main`. O receptor aceita apenas `dev`, rejeita
 `hml` e `prod` e não recebe caminhos arbitrários no payload. A promoção de
-`dev` para `prod` pertence à #106 e preservará a combinação de digests aprovada,
+`dev` para `prod` foi integrada pela #106 e preserva a combinação de digests aprovada,
 sem novo build.
 
-A #82 permanece aberta até o teste completo com imagens reais.
+A publicação real no GHCR e a validação da atualização e promoção são acompanhadas nas [#208](https://github.com/IFPBEsp/APAE-INFRA/issues/208) e [#209](https://github.com/IFPBEsp/APAE-INFRA/issues/209).
 
 A #106 configura sync manual na raiz e nas filhas. A automação de dispatch
 executa na branch padrão da INFRA, atualmente `dev`; seus PRs alteram os
@@ -101,4 +100,4 @@ evidências de rollback estão em [Releases GitOps](workflows/releases-gitops.md
 
 ## Observação
 
-Os quatro repositórios de aplicação não se comunicam entre si nem diretamente com o cluster. Toda a orquestração passa pelo APAE-INFRA, que centraliza o que deve estar rodando e em qual versão. A observabilidade (métricas, logs, dashboards) roda em cima dessa mesma estrutura de Pods/Deployments, mas é tratada em documento separado (issue #13).
+As aplicações podem depender de serviços e dados compartilhados. A gestão de manifests passa pelo APAE-INFRA. O [estado operacional](visao-geral-arquitetura.md#código-integrado-e-evidências-de-operação) distingue o fluxo versionado dos ensaios e do corte definitivo.
