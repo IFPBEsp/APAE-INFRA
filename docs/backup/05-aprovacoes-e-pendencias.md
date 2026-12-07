@@ -20,7 +20,7 @@ Esta seção deve ser atualizada com evidência real de revisão, sem inferir ap
 | Custódia | Dois responsáveis, cofre institucional independente | Pendente |
 | Alertas | E-mail do grupo e canal alternativo, detector externo | Pendente: endereços em registro privado e serviço selecionado |
 | Localização e tratamento de dados | Bucket privado, cifragem e avaliação institucional | Pendente: localização aprovada e regras de retenção |
-| Recuperação HostGator | Portal/suporte, sem dependência de snapshot | Pendente: protocolo, procedimento e prazo |
+| Recuperação HostGator | Grupo de arquivos selecionados via Backup para VPS, com reconstrução por Ansible/restic em perda total | Ativação informada. Pendentes configuração, primeira cópia, download isolado e confirmação de acesso após perda da VPS |
 | Revisão da estratégia #107 | Revisão técnica Infra, squads e gestor | Pendente: link do PR/ata, revisores e data |
 
 Retenção técnica proposta não determina prazo institucional de guarda de documentos. Conciliar obrigação de preservação e solicitação de exclusão com o gestor dos dados antes de aprovar política; registrar também como dados excluídos serão tratados após uma restauração.

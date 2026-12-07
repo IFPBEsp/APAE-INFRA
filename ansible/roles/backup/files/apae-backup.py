@@ -4,6 +4,7 @@
 import argparse
 import fcntl
 import hashlib
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
@@ -15,8 +16,10 @@ import tempfile
 import time
 from datetime import datetime, timezone
 from urllib.parse import urlsplit, urlunsplit
+from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 class BackupError(Exception):
@@ -71,27 +74,77 @@ def read_json(path):
     return json.loads(path.read_text())
 
 
+def post_json(url, payload, *, timeout, user_agent=None):
+    headers = {"Content-Type": "application/json"}
+    if user_agent:
+        headers["User-Agent"] = user_agent
+    request = Request(url, data=json.dumps(payload).encode(), method="POST",
+                      headers=headers)
+    with build_opener(NoRedirect).open(request, timeout=timeout):
+        pass
+
+
 def notify(variable, status, payload):
     url = os.environ.get(variable, "")
     parsed = urlsplit(url)
     if parsed.scheme != "https" or not parsed.hostname or parsed.query or parsed.fragment or parsed.username:
         raise BackupError(f"{variable} must be an HTTPS heartbeat URL")
     path = parsed.path.rstrip("/") + ("/fail" if status == "failure" else "")
-    request = Request(urlunsplit(parsed._replace(path=path)),
-                      data=json.dumps(payload).encode(), method="POST",
-                      headers={"Content-Type": "application/json"})
     try:
-        with build_opener(NoRedirect).open(request, timeout=20):
-            pass
+        post_json(urlunsplit(parsed._replace(path=path)), payload, timeout=20)
     except (OSError, ValueError):
         raise BackupError(f"{variable} notification failed") from None
+
+
+def notify_discord(message, *, required=False):
+    url = os.environ.get("BACKUP_DISCORD_SUCCESS_URL", "").strip()
+    if not url and not required:
+        return
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        raise BackupError("BACKUP_DISCORD_SUCCESS_URL is invalid") from None
+    if (parsed.scheme != "https" or parsed.netloc != "discord.com" or parsed.query or parsed.fragment
+            or not re.fullmatch(r"/api/(?:v[0-9]+/)?webhooks/[0-9]+/[A-Za-z0-9_-]+", parsed.path)):
+        raise BackupError("BACKUP_DISCORD_SUCCESS_URL must be an HTTPS Discord webhook URL")
+    try:
+        post_json(urlunsplit(parsed._replace(query="wait=true")),
+                  {"content": message, "allowed_mentions": {"parse": []}}, timeout=10,
+                  user_agent="DiscordBot (https://github.com/IFPBEsp/APAE-INFRA, 1.0)")
+    except HTTPError as error:
+        detail = f"HTTP {error.code}"
+        with error:
+            try:
+                response = json.loads(error.read(4096))
+            except (ValueError, OSError, HTTPException):
+                response = None
+        if isinstance(response, dict) and type(response.get("code")) is int:
+            detail += f", Discord code {response['code']}"
+        raise BackupError(f"Discord backup confirmation failed ({detail})") from None
+    except (OSError, ValueError):
+        raise BackupError("Discord backup confirmation failed") from None
+
+
+def confirm_backup_in_discord(receipt):
+    if not os.environ.get("BACKUP_DISCORD_SUCCESS_URL", "").strip():
+        return
+    try:
+        point = datetime.fromisoformat(receipt["data_point"]).astimezone(ZoneInfo("America/Recife"))
+        notify_discord("✅ APAE — Backup do cluster confirmado no R2.\n"
+                       f"Snapshot: `{receipt['snapshot_id'][:12]}`\n"
+                       f"Ponto dos dados: {point:%d/%m/%Y às %H:%M:%S} (Recife)")
+        print("Discord acknowledged the backup confirmation.")
+    except (BackupError, ZoneInfoNotFoundError) as error:
+        print(f"Warning: {error}", file=sys.stderr)
 
 
 class Backup:
     def __init__(self, config):
         self.config = config
         self.state = Path(config["state_dir"])
-        self.stage = self.state / "staging"
+        self.staging_mount = config.get("staging_mount")
+        self.staging_root = Path(self.staging_mount) if self.staging_mount else self.state
+        self.stage = self.staging_root / "staging"
         self.recovery = self.state / "resume.json"
         self.receipt = self.state / "last-success.json"
         self.incomplete = self.state / "backup-incomplete"
@@ -104,11 +157,13 @@ class Backup:
         return run([self.config["k3s_bin"], "kubectl", "--request-timeout=20s", *arguments],
                    timeout=30)
 
-    def postgres(self, arguments, destination):
+    def postgres(self, arguments, destination=None, *, timeout=900):
         postgres = self.config["postgres"]
-        run([self.config["k3s_bin"], "kubectl", "-n", postgres["namespace"],
-             "exec", postgres["target"], "-c", postgres["container"], "--", *arguments],
-            destination=destination)
+        program, *options = arguments
+        return run([self.config["k3s_bin"], "kubectl", "-n", postgres["namespace"],
+                    "exec", postgres["target"], "-c", postgres["container"], "--", program,
+                    "-h", "/var/run/postgresql", *options],
+                   destination=destination, timeout=timeout)
 
     def ready(self):
         for _ in range(18):
@@ -126,23 +181,147 @@ class Backup:
         if pending["start_k3s"]:
             run(["systemctl", "start", "k3s"], timeout=90)
             self.ready()
-        run([self.config["resume_hook"]], timeout=120)
+            pending["start_k3s"] = False
+            write_json(self.recovery, pending)
+        if "workloads" in pending:
+            failures = []
+            for index, item in enumerate(reversed(pending["workloads"])):
+                if not item["touched"]:
+                    continue
+                try:
+                    self.scale(item, current=0, desired=item["replicas"])
+                    self.wait_for_workload(item, ready=True)
+                    item["touched"] = False
+                    write_json(self.recovery, pending)
+                except BackupError as error:
+                    if index == 0:  # Keep backends paused until MinIO is ready.
+                        raise
+                    failures.append(str(error))
+            if failures:
+                raise BackupError("; ".join(failures))
+        else:
+            run([self.config["resume_hook"]], timeout=120)
         self.recovery.unlink()
 
-    def minio_volume(self):
+    def deployment(self, namespace, name):
+        return json.loads(self.kubectl("-n", namespace, "get", "deployment", name, "-o", "json"))
+
+    def check_pause_controllers(self, namespaces):
+        for app in self.config["pause_argo_apps"]:
+            resource = json.loads(self.kubectl("-n", "argocd", "get", "applications.argoproj.io",
+                                               app, "-o", "json"))
+            automated = resource["spec"].get("syncPolicy", {}).get("automated")
+            phase = (resource.get("status", {}).get("operationState") or {}).get("phase")
+            if (automated is not None and automated.get("enabled") is not False
+                    or resource.get("operation") or phase in {"Running", "Terminating"}):
+                raise BackupError(f"Argo CD Application {app} can reconcile during the backup pause")
+        for namespace in sorted(namespaces):
+            resources = json.loads(self.kubectl("-n", namespace, "get", "cronjob,job,hpa", "-o", "json"))
+            for item in resources["items"]:
+                kind = item["kind"]
+                if kind == "CronJob" and item["spec"].get("suspend") is True:
+                    continue
+                if kind == "Job" and any(condition["type"] in {"Complete", "Failed"}
+                                         and condition["status"] == "True"
+                                         for condition in item.get("status", {}).get("conditions", [])):
+                    continue
+                raise BackupError(f"{namespace} has an active or unsuspended {kind}; backup pause refused")
+
+    def prepare_pause(self):
+        writers = self.config.get("pause_writers", [])
+        if not writers:
+            return {"start_k3s": False}
+        minio = self.config["minio"]
+        kind, name = minio["target"].split("/", 1)
+        if kind != "deployment":
+            raise BackupError("the managed MinIO pause requires a Deployment")
+        targets = [*writers, {"namespace": minio["namespace"], "name": name}]
+        if len({(target["namespace"], target["name"]) for target in targets}) != len(targets):
+            raise BackupError("the managed pause has duplicate deployments")
+        self.check_pause_controllers({target["namespace"] for target in targets})
+        workloads = []
+        for target in targets:
+            deployment = self.deployment(target["namespace"], target["name"])
+            selector = deployment["spec"]["selector"]
+            if selector != {"matchLabels": {"app": target["name"]}}:
+                raise BackupError(f"deployment {target['name']} does not have the expected Pod selector")
+            workloads.append({**target, "uid": deployment["metadata"]["uid"],
+                              "replicas": deployment["spec"]["replicas"], "touched": False})
+        if workloads[-1]["replicas"] != 1:
+            raise BackupError("the managed MinIO backup requires one replica before capture")
+        return {"start_k3s": False, "workloads": workloads}
+
+    def scale(self, item, *, current, desired):
+        namespace, name = item["namespace"], item["name"]
+        deployment = self.deployment(namespace, name)
+        if deployment["metadata"]["uid"] != item["uid"]:
+            raise BackupError(f"deployment {name} was replaced during backup")
+        replicas = deployment["spec"]["replicas"]
+        if replicas == desired:
+            return
+        if replicas != current:
+            raise BackupError(f"deployment {name} replica count changed during backup")
+        self.kubectl("-n", namespace, "scale", f"deployment/{name}", f"--replicas={desired}",
+                     f"--current-replicas={current}",
+                     f"--resource-version={deployment['metadata']['resourceVersion']}")
+
+    def wait_for_workload(self, item, *, ready):
+        namespace, name = item["namespace"], item["name"]
+        desired = item["replicas"] if ready else 0
+        deadline = time.monotonic() + 150
+        while time.monotonic() < deadline:
+            deployment = self.deployment(namespace, name)
+            if deployment["metadata"]["uid"] != item["uid"] or deployment["spec"]["replicas"] != desired:
+                raise BackupError(f"deployment {name} changed while waiting for replicas")
+            if ready:
+                status = deployment.get("status", {})
+                if (status.get("observedGeneration", 0) >= deployment["metadata"]["generation"]
+                        and status.get("updatedReplicas", 0) == desired
+                        and status.get("availableReplicas", 0) == desired):
+                    return
+            else:
+                pods = json.loads(self.kubectl("-n", namespace, "get", "pods", "-l", f"app={name}", "-o", "json"))
+                if not pods["items"]:
+                    return
+            time.sleep(3)
+        raise BackupError(f"deployment {name} did not become {'ready' if ready else 'drained'}")
+
+    def pause(self, pending):
+        if "workloads" not in pending:
+            run([self.config["quiesce_hook"]], timeout=120)
+            return
+        writers, minio = pending["workloads"][:-1], pending["workloads"][-1]
+        for wave in (writers, [minio]):
+            for item in wave:
+                if item["replicas"]:
+                    item["touched"] = True
+                    write_json(self.recovery, pending)
+                self.scale(item, current=item["replicas"], desired=0)
+            for item in wave:
+                self.wait_for_workload(item, ready=False)
+        postgres = self.config["postgres"]
+        sessions = self.postgres([
+            "psql", "-X", "-w", "-At", "-v", "ON_ERROR_STOP=1", "-U", postgres["user"], "-d", "postgres", "-c",
+            "SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend' "
+            "AND datname NOT IN ('postgres', 'template0', 'template1')",
+        ], timeout=20)
+        if sessions.strip() != "0":
+            raise BackupError("PostgreSQL still has client sessions in application databases after the pause")
+
+    def minio_volume(self, *, require_unmounted):
         minio = self.config["minio"]
         namespace, name = minio["namespace"], minio["pvc"]
         pvc = json.loads(self.kubectl("-n", namespace, "get", "pvc", name, "-o", "json"))
-        if pvc["status"]["phase"] != "Bound" or pvc["spec"]["storageClassName"] != "local-path":
-            raise BackupError("MinIO PVC must be Bound and use local-path")
-        pods = json.loads(self.kubectl("-n", namespace, "get", "pods", "-o", "json"))
-        for pod in pods["items"]:
-            if pod["status"].get("phase") in {"Succeeded", "Failed"}:
-                continue
-            if any(volume.get("persistentVolumeClaim", {}).get("claimName") == name
-                   for volume in pod["spec"].get("volumes", [])):
-                raise BackupError("MinIO PVC is still in use after quiescence")
+        storage_class = minio.get("storage_class", "local-path")
+        if pvc["status"]["phase"] != "Bound" or pvc["spec"].get("storageClassName") != storage_class:
+            raise BackupError("MinIO PVC must be Bound with the configured StorageClass")
+        provisioner = json.loads(self.kubectl("get", "storageclass", storage_class, "-o", "json"))
+        if provisioner.get("provisioner") != "rancher.io/local-path":
+            raise BackupError("MinIO StorageClass must use the k3s Local Path Provisioner")
         pv = json.loads(self.kubectl("get", "pv", pvc["spec"]["volumeName"], "-o", "json"))
+        if (pv["spec"].get("storageClassName") != storage_class
+                or pv["spec"].get("claimRef", {}).get("uid") != pvc["metadata"]["uid"]):
+            raise BackupError("MinIO PV does not belong to the configured claim")
         node = self.config["node"]
         selectors = pv["spec"].get("nodeAffinity", {}).get("required", {}).get("nodeSelectorTerms", [])
         if not selectors or any(not any(item["key"] == "kubernetes.io/hostname"
@@ -157,19 +336,48 @@ class Backup:
         source = Path(path_spec["path"]).resolve(strict=True)
         if root not in source.parents or not source.is_dir() or not (source / ".minio.sys").is_dir():
             raise BackupError("MinIO PV has no initialized data below the configured storage root")
+        if require_unmounted:
+            pods = json.loads(self.kubectl("-n", namespace, "get", "pods", "-o", "json"))
+            for pod in pods["items"]:
+                if pod["status"].get("phase") in {"Succeeded", "Failed"}:
+                    continue
+                if any(volume.get("persistentVolumeClaim", {}).get("claimName") == name
+                       for volume in pod["spec"].get("volumes", [])):
+                    raise BackupError("MinIO PVC is still in use after quiescence")
         return source
 
-    def capture(self):
+    def preflight(self):
         self.kubectl("get", "--raw=/readyz")
         run(["systemctl", "is-active", "--quiet", "k3s"], timeout=15)
         version_output = run([self.config["k3s_bin"], "--version"], timeout=15)
         if not version_output.startswith(f"k3s version {self.config['k3s_version']} "):
             raise BackupError("running k3s version differs from the backup configuration")
-        write_json(self.recovery, {"start_k3s": False})
+        self.minio_volume(require_unmounted=False)
+        postgres = self.config["postgres"]
+        for service in (postgres, self.config["minio"]):
+            target = service["target"]
+            target = target if "/" in target else f"pod/{target}"
+            resource = json.loads(self.kubectl("-n", service["namespace"], "get", target, "-o", "json"))
+            pod_spec = resource["spec"] if resource["kind"] == "Pod" else resource["spec"]["template"]["spec"]
+            if not any(container["name"] == service["container"] and container["image"] == service["image"]
+                       for container in pod_spec["containers"]):
+                raise BackupError(f"{target} container or image differs from the backup configuration")
+        result = self.postgres([
+            "psql", "-X", "-w", "-At", "-v", "ON_ERROR_STOP=1", "-U", postgres["user"], "-d", "postgres", "-c",
+            "SELECT COALESCE(json_agg(datname ORDER BY datname), '[]') FROM pg_database "
+            "WHERE datallowconn AND NOT datistemplate AND datname <> 'postgres'",
+        ], timeout=30)
+        if sorted(json.loads(result)) != sorted(postgres["databases"]):
+            raise BackupError("PostgreSQL database inventory differs from the backup configuration")
+
+    def capture(self):
+        self.preflight()
+        pending = self.prepare_pause()
+        write_json(self.recovery, pending)
         try:
-            run([self.config["quiesce_hook"]], timeout=120)
+            self.pause(pending)
             point = utcnow()
-            source = self.minio_volume()
+            source = self.minio_volume(require_unmounted=True)
             postgres = self.config["postgres"]
             user = postgres["user"]
             self.postgres(["pg_dumpall", "--globals-only", "-U", user, "-l", "postgres"],
@@ -187,7 +395,12 @@ class Backup:
                            Path("/etc/rancher/node/password")]
             if not (data / "server/db/state.db").is_file() or not all(p.exists() for p in state_paths):
                 raise BackupError("required k3s SQLite, token or node files are missing")
-            write_json(self.recovery, {"start_k3s": True})
+            if "workloads" in pending:
+                self.check_pause_controllers({item["namespace"] for item in pending["workloads"]})
+                for item in pending["workloads"]:
+                    self.wait_for_workload(item, ready=False)
+            pending["start_k3s"] = True
+            write_json(self.recovery, pending)
             run(["systemctl", "stop", "k3s"], timeout=90)
             if run(["systemctl", "show", "--property=ActiveState", "--value", "k3s"],
                    timeout=15).strip() != "inactive":
@@ -202,6 +415,10 @@ class Backup:
                     "postgres_databases": database_files, "minio_pvc": self.config["minio"]["pvc"],
                     "postgres_image": self.config["postgres"]["image"],
                     "minio_image": self.config["minio"]["image"]}
+        if "workloads" in pending:
+            manifest["workload_replicas"] = [
+                {key: item[key] for key in ("namespace", "name", "replicas")} for item in pending["workloads"]
+            ]
         write_json(self.stage / "manifest.json", manifest)
         with (self.stage / "SHA256SUMS").open("w") as checksums:
             for item in sorted(self.stage.iterdir()):
@@ -222,9 +439,10 @@ class Backup:
         self.recover()
         self.incomplete.touch()
         self.capture_id = f"capture-{uuid4().hex}"
+        self.verify_staging_mount()
         self.clean_staging()
         self.restic("cat", "config", timeout=60)
-        if shutil.disk_usage(self.state).free < self.config["min_staging_free_bytes"]:
+        if shutil.disk_usage(self.staging_root).free < self.config["min_staging_free_bytes"]:
             raise BackupError("staging filesystem does not have the configured free space")
         self.stage.mkdir(mode=0o700)
         try:
@@ -245,10 +463,22 @@ class Backup:
             print(json.dumps(receipt))
         finally:
             self.clean_staging()
+        confirm_backup_in_discord(receipt)
+
+    def verify_staging_mount(self):
+        if not self.staging_mount:
+            return
+        if not self.staging_root.is_mount():
+            raise BackupError("the configured staging filesystem is not mounted")
+        source = run(["findmnt", "-nro", "SOURCE", "--mountpoint", str(self.staging_root)], timeout=15).strip()
+        if not source.startswith("/dev/") or run(["lsblk", "-dno", "TYPE", source], timeout=15).strip() != "crypt":
+            raise BackupError("the configured staging filesystem must use an encrypted block device")
 
     def clean_staging(self):
-        if self.stage.exists():
-            shutil.rmtree(self.stage)
+        if not self.stage.exists():
+            return
+        self.verify_staging_mount()
+        shutil.rmtree(self.stage)
 
     def maintain(self, apply):
         if self.recovery.exists() or self.incomplete.exists() or not self.receipt.exists():
@@ -277,16 +507,26 @@ def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default="/etc/apae-backup/config.json")
-    parser.add_argument("action", choices=("backup", "recover", "maintain", "maintenance-dry-run",
-                                           "alert", "maintenance-alert"))
+    parser.add_argument("action", choices=("preflight", "backup", "recover", "maintain", "maintenance-dry-run",
+                                           "alert", "maintenance-alert", "discord-success-test"))
     args = parser.parse_args()
     try:
         if args.action in {"alert", "maintenance-alert"}:
             endpoint = "BACKUP_HEARTBEAT_URL" if args.action == "alert" else "BACKUP_MAINTENANCE_URL"
             notify(endpoint, "failure", {"status": "failed", "action": args.action})
             return 0
+        if args.action == "discord-success-test":
+            notify_discord("🧪 APAE — Teste de entrega das confirmações de backup.", required=True)
+            print("Discord acknowledged the test message.")
+            return 0
         config = read_json(Path(args.config))
         backup = Backup(config)
+        if args.action == "preflight":
+            backup.verify_staging_mount()
+            backup.preflight()
+            backup.prepare_pause()
+            print("Backup sources verified; no workloads changed.")
+            return 0
         with (backup.state / "exclusive.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if args.action == "backup":

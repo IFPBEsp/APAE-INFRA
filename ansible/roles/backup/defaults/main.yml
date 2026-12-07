@@ -5,12 +5,15 @@ backup_identity: apae-production
 backup_node: ""
 backup_postgres: {}
 backup_minio: {}
+backup_pause_writers: []
+backup_pause_argo_apps: []
 backup_quiesce_hook: /usr/local/sbin/apae-quiesce-writes
 backup_resume_hook: /usr/local/sbin/apae-resume-writes
 backup_k3s_bin: /usr/local/bin/k3s
 backup_k3s_data_dir: /var/lib/rancher/k3s
 backup_local_storage_root: /var/lib/rancher/k3s/storage
 backup_state_dir: /var/lib/apae-backup
+backup_staging_mount: ""
 backup_environment_file: /etc/apae-backup/credentials
 backup_restic_bin: /usr/local/bin/apae-restic
 backup_restic_version: "0.18.1"

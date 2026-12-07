@@ -3,3 +3,6 @@
 # Este arquivo nao deve conter enderecos ou credenciais reais.
 
 ansible_host: "IP_DA_VPS"
+
+# Preencher com o label kubernetes.io/hostname do nó que hospeda a PV do MinIO.
+backup_node: ""

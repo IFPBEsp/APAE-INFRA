@@ -4,7 +4,7 @@
 
 ## Objetivo e preparação
 
-Demonstrar recuperação sem acesso à VPS original e medir as metas da matriz. **Status: piloto local concluído.** O [ensaio de homologação](#ensaio-de-homologação) em hosts separados continua pendente.
+Demonstrar recuperação sem acesso à VPS original e medir as metas da matriz. O piloto local foi concluído. A equipe decidiu encerrar a etapa de testes da #108 com as evidências registradas e sem executar novos ensaios. O [balanço da entrega](#balanço-da-entrega-da-108) registra a cobertura e o que segue para acompanhamento.
 
 A #108 deve preparar uma VPS/VM separada, com recursos comparáveis e rede isolada. Namespace diferente no cluster de produção não é isolamento de desastre. Usar dados sintéticos inicialmente; dados reais exigem acesso restrito, cifragem, autorização institucional e descarte registrado. Bloquear saída por padrão, permitindo apenas destinos indispensáveis; usar DNS privado, mail sink e mocks de integrações. Não publicar rotas ou emitir mensagens reais. Credencial de teste deve ter leitura dos backups, sem poder apagar produção.
 
@@ -122,16 +122,60 @@ O [playbook de backup](../../ansible/playbooks/backup.yml) instala o executor, a
 | Transporte de alertas | Um receptor HTTPS local recebeu três requisições, com sucesso da captura, falha de captura e falha de manutenção. O monitor externo ainda precisa comprovar entrega e ausência de heartbeat |
 | Configuração | Sintaxe Ansible, lint do papel de backup e validação das unidades systemd renderizadas passaram |
 
-### Pendências para o aceite da #108
+### Balanço da entrega da #108
 
-| Trabalho pendente | Responsável por função |
+| Área | Resultado registrado | Acompanhamento por função |
+| --- | --- | --- |
+| Captura do cluster | Automação instalada, primeira captura manual do k3s, PostgreSQL e MinIO confirmada no R2 e timer de captura ativo na VPS | Infra acompanha as próximas capturas e define o procedimento de desbloqueio do staging após reinício |
+| Armazenamento e retenção | Repositório restic cifrado e externo provisionado. Acesso de recuperação confirmado no repositório de produção. Retenção com remoção validada em prefixo descartável no R2 | Infra e administração do R2 habilitam a manutenção separadamente e acompanham a política de produção |
+| Monitoramento | Primeiro heartbeat de produção aceito. Mensagem de confirmação enviada pelo comando de teste da VPS recebida no Discord | Observabilidade e Infra acompanham a primeira confirmação automática e os alertas reais de falha e ausência. A substituição da Ping URL exposta permanece sem confirmação |
+| Recuperação e integridade | Perda simulada do nó e restauração do k3s, PostgreSQL e MinIO em laboratório local com dados sintéticos. Restauração de arquivo sintético do R2 validada por SHA-256 | Homologação do conjunto de produção em host independente e verificação funcional dos produtos não executadas. Acompanhamento por Infra, custodiantes e squads |
+| RPO/RTO | Medições disponíveis para o piloto local. Medição adicional dispensada nesta etapa | Sem medição representativa de produção ou comparação com metas aprovadas |
+| Procedimento de recuperação | [Runbook operacional](../../ansible/docs/backup-recovery.md) documenta a recuperação e o acesso ao material mantido no cofre | Infra e custodiantes mantêm os acessos e o procedimento |
+
+### Inicialização do repositório de produção — 07/12/2026
+
+O restic inicializou `restic/cluster` no bucket `apae-backup-prod` em Eastern North America (`ENAM`). A credencial de recuperação `Object Read Only` abriu o mesmo repositório e listou zero snapshots. A execução validou acesso e descriptografia da configuração do repositório antes do primeiro backup.
+
+O staging da VPS foi montado em `/var/lib/apae-backup-staging`. A checagem confirmou `ext4` em `/dev/mapper/apae-backup-staging`, dispositivo do tipo `crypt`, com 2 GiB de capacidade e 1,9 GiB livres. A montagem usa desbloqueio manual nesta etapa. O procedimento operacional após reinicialização permanece pendente.
+
+A equipe configurou a integração Healthchecks.io → Discord e preencheu a Ping URL do check de produção na VPS. A mensagem de teste apareceu no Discord às 16h36, no horário de Recife. Isso confirma a entrega de teste pelo webhook. Os alertas automáticos de falha e ausência de execução ainda precisam ser verificados.
+
+A confirmação de sucesso enviada diretamente pelo executor foi testada em um webhook simulado localmente. O executor aceitou HTTP 200 e, em HTTP 404, informou o erro sem expor a URL. Um ensaio com restic descartável confirmou que HTTP 503 no Discord preserva o recibo e o resultado do backup.
+
+Em 7 de dezembro de 2026, o teste de entrega iniciado na VPS com `discord-success-test` apareceu no canal do Discord às 17h23 (Recife), conforme captura de tela compartilhada pela equipe. A validação da confirmação automática após um snapshot real no R2 segue pendente.
+
+O playbook foi aplicado à VPS com os dois timers desabilitados. O `preflight` retornou sucesso sem modificar workloads. Com o `EnvironmentFile` do serviço, a consulta do restic abriu a versão 2 do repositório `29d31806`, no prefixo `restic/cluster`, e terminou com código zero. O aviso sobre cache veio da unidade transitória sem `HOME` ou `XDG_CACHE_HOME`. A consulta do runbook usa `--no-cache`.
+
+### Primeira captura de produção — 07/12/2026
+
+| Evidência | Resultado |
 | --- | --- |
-| Confirmar PVC, versão, bancos e imagens efetivos. Implementar e homologar os hooks de pausa e retomada dos produtos e dimensionar o staging cifrado | Infra e squads |
-| Aprovar localização, retenção e risco de exclusão para os backups de produção | Infra e administração do R2 |
-| Configurar o detector fora do host e comprovar as notificações de falha e de ausência de execução para titular e suplente | Observabilidade |
-| Repetir perda total em host independente, com volume e fluxos representativos. Medir RPO/RTO e comparar com metas aprovadas | Infra, custodiantes e squads |
+| Snapshot confirmado no R2 | `474630ce7acd19a47ceb675fa441295634a7056dc809323172c40797e332afce` |
+| ID de captura | `capture-7e683ed6128b45a5b366a4138dff2416` |
+| Ponto dos dados | 16h51min59s em Recife (`19:51:59Z`) |
+| Conclusão | 16h54min32s em Recife, 2 min 51 s após o início manual |
+| Primeiro sinal no monitor | POST recebido às 16h54, horário de Recife. O painel mostrou a transição de `Paused` para `Up` |
 
-## Ensaio de homologação
+O systemd confirmou a conclusão do serviço. O executor gravou o recibo após a retomada dos Deployments, a confirmação do snapshot e a resposta de sucesso do endpoint de monitoramento. O recebimento de alertas no Discord, os fluxos dos produtos e a restauração em host independente têm evidências próprias. O tempo do job mede a captura, não o RTO de recuperação.
+
+### Ativação do agendamento — 07/12/2026
+
+O playbook terminou sem falhas. O systemd confirmou `apae-backup.timer` ativo e habilitado, com próxima captura em 08/12/2026 às 00h, horário de Recife. O serviço de recuperação no boot foi habilitado. O timer de manutenção permaneceu desativado. A ativação terminou com o serviço de captura inativo, sem disparar um backup imediato.
+
+### Compatibilidade com a topologia integrada — 06/12/2026
+
+O inventário Ansible foi conferido com os manifests da #169 no commit `a08a4ac`, renderizados com Kustomize. O PostgreSQL aponta para `apae-data/statefulset/postgresql`, com acesso administrativo via socket. O MinIO aponta para `apae-storage/deployment/minio` e para o PVC `minio-data`, na classe `local-path-retain`. O executor aceita essa classe quando o provisionador é `rancher.io/local-path`, o PV pertence ao claim e o volume está no nó configurado. Os testes locais verificaram a recusa de PV de outro claim, de PVC usado durante a captura e de banco presente no servidor mas ausente do inventário.
+
+A imagem PostgreSQL 16.16 fixada na #169 foi executada em um container descartável sem rede, com as regras `pg_hba.conf` e `pg_ident.conf` dos manifests. A consulta encontrou o banco sintético `apae`, o dump incluiu a tabela sentinela e a cópia de objetos globais incluiu a role `apae_cluster_admin`. A suíte local completou 86 testes com sucesso.
+
+Na consulta de leitura na VPS, o nó apareceu `Ready` com k3s `v1.36.5+k3s1` e o PV do MinIO apareceu `Bound`, na classe `local-path-retain` e com afinidade para o mesmo nó. O hostname foi preenchido apenas no inventário privado.
+
+O inventário consultado na VPS mostrou `api`, `atendimento`, `gestao-escolar-backend`, `site-comemorativo` e `minio` com uma réplica disponível cada. As consultas não retornaram Jobs, CronJobs ou HPAs em `apae-prod` e `apae-storage`.
+
+O executor drenou e retomou cinco Deployments sintéticos em um k3s `v1.36.5+k3s1` descartável, preservando as réplicas originais `2/0/1/1/1`. A retomada ocorreu após uma pausa bem-sucedida e após simular uma sessão PostgreSQL restante, que fez a captura abortar. Os 89 testes locais e o lint Ansible passaram. A medição da duração da pausa do backup foi dispensada em 07/12/2026. A retomada dos workloads reais na primeira captura e as medições de RPO/RTO no ensaio de recuperação seguem no aceite.
+
+## Procedimento de homologação para acompanhamento
 
 Repetir T01–T03 com o destino externo definido na #107 e uma VPS ou VM de recuperação independente do host de origem. Usar topologia, tamanho de dados e banda representativos. O piloto local excluiu o tempo de obtenção de uma VPS real e usou imagens já disponíveis na máquina. Os tempos medidos servem como referência do laboratório e precisam ser medidos novamente para o aceite de RPO/RTO em produção.
 
