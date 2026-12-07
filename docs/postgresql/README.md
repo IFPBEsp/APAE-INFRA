@@ -31,7 +31,12 @@ Atendimento e Gestão Escolar referenciam pacientes do Geral. Atendimento també
 - O PVC separado do StatefulSet solicita 5 GiB RWO na classe `postgresql-local-retain`. O volume fica em `/var/lib/rancher/k3s/storage` no disco da VPS e tem afinidade com o nó. A capacidade do claim não impõe quota no disco. A classe usa `Retain`, sem expansão automática. A pasta `PGDATA` tem UID/GID 999 e modo 0700. [Local Path Provisioner](https://github.com/rancher/local-path-provisioner#volume-types)
 - O bootstrap Ansible provisiona o namespace com Pod Security `restricted`, a StorageClass e o AppProject. O Argo CD gerencia as cargas do namespace pelo projeto `apae-postgresql`. O projeto permite apenas os tipos de recursos necessários e tem sync manual.
 - Instale o controller Sealed Secrets antes do primeiro sync em um cluster novo. A credencial administrativa de bootstrap usa o escopo estrito da [#93](https://github.com/IFPBEsp/APAE-INFRA/issues/93). Para rotacionar, atualizar a senha também no PostgreSQL via `psql` e resealar a credencial. O entrypoint usa a senha quando inicializa um volume vazio.
-- O Service é ClusterIP. A NetworkPolicy mantém ingress e egress fechados. No corte, liberar TCP/5432 para a combinação de namespaces e labels dos backends autorizados, incluindo o Job de migration quando necessário. Manter workloads de outro ambiente fora da regra. Validar SCRAM e TLS com os clientes antes de habilitar tráfego de aplicação.
+- O Service é ClusterIP. A NetworkPolicy mantém ingress e egress fechados.
+  O StatefulSet exige o Secret `postgresql-tls` no mesmo namespace para
+  iniciar com TLS. O `pg_hba.conf` exige TLS e SCRAM para conexões TCP e
+  mantém o acesso administrativo pelo socket Unix. Siga o
+  [aceite de TLS](migracao.md#preparar-e-validar-tls) antes de autorizar
+  backends e Jobs de migration no corte.
 
 A remoção do StatefulSet preserva o PVC externo. O Argo CD tem `Prune=false,Delete=false` no PVC e no SealedSecret administrativo. A exclusão manual do PVC ou do namespace libera o PV, mas `Retain` preserva os arquivos. Nesse caso, antes de sincronizar o StatefulSet, identifique o PV anterior, confirme sua afinidade, classe e caminho e faça o vínculo explícito do claim com `spec.volumeName`. Limpe a referência ao UID antigo somente depois de confirmar que o claim anterior foi removido. Um claim recriado sem esse vínculo pode inicializar outro banco. Em perda do nó ou do disco, restaure por dump em um volume novo seguindo a [#108](https://github.com/IFPBEsp/APAE-INFRA/issues/108).
 

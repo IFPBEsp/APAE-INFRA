@@ -36,6 +36,12 @@ spec:
             - -c
             - password_encryption=scram-sha-256
             - -c
+            - ssl=on
+            - -c
+            - ssl_cert_file=/etc/postgresql/tls/tls.crt
+            - -c
+            - ssl_key_file=/etc/postgresql/tls/tls.key
+            - -c
             - shared_buffers=64MB
             - -c
             - max_connections=40
@@ -93,6 +99,9 @@ spec:
             - name: secret
               mountPath: /etc/postgresql/secret
               readOnly: true
+            - name: tls
+              mountPath: /etc/postgresql/tls
+              readOnly: true
             - name: run
               mountPath: /run
             - name: tmp
@@ -107,6 +116,10 @@ spec:
         - name: secret
           secret:
             secretName: postgresql-admin
+            defaultMode: 0440
+        - name: tls
+          secret:
+            secretName: postgresql-tls
             defaultMode: 0440
         - name: run
           emptyDir: {}
