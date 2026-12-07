@@ -34,6 +34,11 @@ devem ser tratadas explicitamente, fora da troca de modo.
 Consulte também o [guia TLS](runtime-tls.md) e as
 [evidências de validação](runtime-mode-evidence.md).
 
+Os [testes automatizados de comportamento](runtime-mode-tests.md) executam
+esta role com dublês do host a cada PR que a altera. Eles não substituem o
+ensaio operacional na VPS: comprovam ordem, travas e decisões da role, não
+o funcionamento real dos produtos.
+
 ## Inventário operacional
 
 ### Serviços permanentes
