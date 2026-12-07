@@ -4,9 +4,20 @@ Este diretório gerencia a governança e padronização das configurações dos 
 
 ## O que é gerenciado
 
-- **Branch Protection Rules:** Regras de proteção para as branches `main` e `dev` (revisões obrigatórias, status checks, bloqueio de force-push e exclusão).
+- **Branch Protection Rules:** Regras de proteção para as branches `main` e `dev` (revisões obrigatórias, status checks, bloqueio de force-push e exclusão). Em `dev`, o check obrigatório é `Commitlint / Validate commits and PR title` (nome exato do check no PR).
 - **Labels padronizadas:** Rótulos comuns de trabalho e a escala Fibonacci para estimativa de esforço (`1`, `2`, `3`, `5`, `8`, `13`).
-- **Environments:** Ambientes padronizados para fluxos de deploy (`development`, `staging`, `production`). No `APAE-INFRA`, o `production` exige aprovação de `henriquetomazzz` ou `LuizArtur29`, impede autoaprovação e bypass de administradores e aceita deploy somente da `main`. É usado pelo [`ansible-apply.yml`](../../../docs/workflows/ansible-apply.md).
+- **Environments** (issue #160), com proteções espelhando o inventário da API:
+
+  | Environment | Reviewers | Prevent self-review | Admins bypass | Deploy branches |
+  | --- | --- | --- | --- | --- |
+  | `terraform-plan` | `henriquetomazzz`, `LuizArtur29` | não | não | (sem branch policy) |
+  | `terraform-apply` | `henriquetomazzz` | sim | não | `main` |
+  | `release-approval` | `henriquetomazzz` | sim | sim | `dev` |
+  | `production-promotion` | `henriquetomazzz` | sim | sim | `dev` |
+  | `gitops-image-updater` | — | — | sim | `dev` |
+  | `production` | `henriquetomazzz`, `LuizArtur29` | sim | não | `main` (ansible-apply #110) |
+
+  Secrets dos environments ficam **fora** do Terraform/state.
 
 > **Fora de escopo:** Criação ou exclusão de repositórios. O Terraform utiliza o data source `data.github_repository` para gerenciar apenas configurações de repositórios pré-existentes.
 

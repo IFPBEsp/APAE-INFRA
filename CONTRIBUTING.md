@@ -20,6 +20,8 @@ Este é o mesmo formato que o GitHub já gera automaticamente ao criar uma branc
 
 **Exemplo:** a issue `[DOCS] Padronizar mensagens de commit` gerou a branch `5-padroniza-mensagens-de-commit`.
 
+A branch de trabalho parte da `dev`. PRs de implementação integram a `dev` e a promoção da infraestrutura para a `main` é revisada separadamente. PRs de atualização de imagem e promoção gerados pelo fluxo GitOps miram diretamente a `main`, conforme o [guia de releases](docs/workflows/releases-gitops.md). O ArgoCD lê os manifests da `main` e a sincronização dos produtos é manual.
+
 ## Commits
 
 Seguimos o modelo [Conventional Commits](https://www.conventionalcommits.org/pt-br/), com mensagens escritas em **português**.
@@ -114,6 +116,7 @@ Formato `[TIPO] Descrição`:
 - [ ] Testes executados (quando aplicável);
 - [ ] Evidências anexadas na seção **Evidências** do template (prints, logs, capturas de tela, etc.);
 - [ ] Campo `Issue:` do template preenchido.
+- [ ] Evidências distinguem revisão de código, ensaio temporário e execução permanente, quando aplicável.
 
 ## Revisão
 
@@ -125,14 +128,4 @@ Formato `[TIPO] Descrição`:
 
 - Template de PR: [`.github/pull_request_template.md`](.github/pull_request_template.md)
 - [Conventional Commits](https://www.conventionalcommits.org/pt-br/)
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
 - [Commitlint](https://commitlint.js.org/)
-
->>>>>>> f75aaf1 (docs: atualiza contributing.md com documentacao de commits)
-=======
-
-- [Commitlint](https://commitlint.js.org/)
-
->>>>>>> dev
