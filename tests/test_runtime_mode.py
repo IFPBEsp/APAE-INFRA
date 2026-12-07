@@ -97,6 +97,46 @@ def listen(port):
     return server
 
 
+class K3sApi:
+    """Abre a porta da API local somente enquanto o K3s simulado estiver ativo.
+
+    Acompanha o estado mantido pelo dublê, como o kube-apiserver faria após
+    `systemctl start k3s`. Com `api_port_stays_closed`, o K3s fica ativo, mas
+    a API nunca abre a porta.
+    """
+
+    def __init__(self, state_path, unit):
+        self.state_path = state_path
+        self.unit = unit
+        self.listener = None
+        self.stopping = threading.Event()
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def should_listen(self):
+        try:
+            state = json.loads(self.state_path.read_text())
+        except (OSError, ValueError):
+            return self.listener is not None
+        return (state["units"][self.unit]["active"] == "active"
+                and not state.get("api_port_stays_closed"))
+
+    def run(self):
+        while not self.stopping.wait(0.05):
+            wanted = self.should_listen()
+            if wanted and self.listener is None:
+                self.listener = listen(API_PORT)
+            elif not wanted and self.listener is not None:
+                self.listener.close()
+                self.listener = None
+
+    def close(self):
+        self.stopping.set()
+        self.thread.join()
+        if self.listener is not None:
+            self.listener.close()
+
+
 class HttpChecks:
     """Servidor local que responde às verificações HTTPS do inventário."""
 
@@ -268,6 +308,8 @@ class RuntimeModeBehaviourTest(unittest.TestCase):
             "fail_rollout": [],
         }
         self.bin_dir = bin_dir
+        self.api = K3sApi(self.state_path, self.state["k3s_service"])
+        self.addCleanup(self.api.close)
 
     def install(self, path, content):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -308,7 +350,6 @@ class RuntimeModeBehaviourTest(unittest.TestCase):
             unit.update(active="inactive", enabled="disabled")
         self.state.update(k3s_shims=False, k3s_socket=False)
         self.save_state()
-        self.start_listener(API_PORT)
 
     def write_mode(self, mode):
         self.mode_file.parent.mkdir(parents=True, exist_ok=True)
@@ -560,14 +601,17 @@ class RuntimeModeBehaviourTest(unittest.TestCase):
         self.assertLess(ready, nodes)
         self.assertLess(nodes, min(rollouts))
         self.assertEqual(rollouts, sorted(rollouts))
-        self.assertGreater(self.mode_file.stat().st_mtime_ns, events[rollouts[-1]]["t"])
+        final_data_checks = [
+            self.index(lambda e, c=name: e["tool"] == "docker" and e["args"][:1] == ["inspect"]
+                       and e["args"][-1] == c, events, last=True)
+            for name in self.data_services]
+        self.assertLess(max(rollouts), min(final_data_checks))
+        self.assertGreater(self.mode_file.stat().st_mtime_ns, events[max(final_data_checks)]["t"])
 
     def test_round_trip_keeps_data_services_and_records_each_mode(self):
         self.given_cluster_mode()
         self.assert_succeeded(self.activate("compose"))
         self.assert_mode("compose")
-        self.close_listeners()
-        self.start_listener(API_PORT)
         self.assert_succeeded(self.activate("cluster"))
         self.assert_mode("cluster")
         self.assert_lock_released()
@@ -730,9 +774,40 @@ class RuntimeModeBehaviourTest(unittest.TestCase):
         self.assert_mode("compose")
         self.assert_lock_released()
 
+    def test_k3s_api_port_closed_does_not_record_mode(self):
+        self.given_compose_mode()
+        self.state["api_port_stays_closed"] = True
+        self.save_state()
+        self.host_vars["runtime_mode_cluster_start_timeout_seconds"] = 5
+        self.write_host_vars()
+        result = self.activate("cluster")
+        self.assert_failed(result, "Etapa com falha: Aguardar porta da API Kubernetes local", PARTIAL_STATE)
+        events = self.events()
+        self.assertTrue(any(self.is_systemctl(e, "start", self.state["k3s_service"]) for e in events))
+        self.assertFalse(any("--raw=/readyz" in e["args"] for e in events), "consultou /readyz sem a API")
+        self.assert_mode("compose")
+        self.assert_lock_released()
+
+    def test_cluster_data_service_failure_after_start_does_not_record_mode(self):
+        self.given_compose_mode()
+        # O MinIO cai sozinho depois que o K3s sobe, sem comando da role.
+        self.state["data_crash"] = {"after": f"start:{self.state['k3s_service']}",
+                                    "container": "apae-minio-shared"}
+        self.save_state()
+        self.data_crash_expected = True
+        result = self.activate("cluster")
+        self.assert_failed(result, "Etapa com falha: Confirmar serviços permanentes ativos e volumes corretos",
+                           "apae-minio-shared está parado ou não utiliza", PARTIAL_STATE)
+        events = self.events()
+        self.assertTrue(all(any(e["tool"] == "k3s" and "rollout" in e["args"]
+                                and f"{e['args'][2]}/{e['args'][5]}" == workload for e in events)
+                            for workload in self.workloads), "a falha deveria vir após os rollouts")
+        self.assert_mode("compose")
+        self.assert_lock_released()
+
     def test_data_service_failure_after_switch_does_not_record_mode(self):
         self.given_cluster_mode()
-        self.state["data_crash_on_up"] = {"project": self.projects[-1], "container": "apae-minio-shared"}
+        self.state["data_crash"] = {"after": f"up:{self.projects[-1]}", "container": "apae-minio-shared"}
         self.save_state()
         self.data_crash_expected = True
         result = self.activate("compose")
