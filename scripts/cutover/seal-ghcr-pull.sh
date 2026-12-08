@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Gera kubernetes/infra/ghcr-pull/production/ghcr-pull-sealedsecret.yaml com escopo strict.
 set -euo pipefail
+# Com xtrace (bash -x ou SHELLOPTS herdado) o PAT expandido iria para o log. Nao religar.
+{ set +x; } 2>/dev/null
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd -- "$SCRIPT_DIR/../.." && pwd)

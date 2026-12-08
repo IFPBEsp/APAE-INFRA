@@ -147,6 +147,30 @@ class GhcrPullCutoverTest(unittest.TestCase):
             self.assertEqual(docker_cfg["auths"]["ghcr.io"]["username"], "apae-bot")
             self.assertEqual(docker_cfg["auths"]["ghcr.io"]["password"], fake_token)
 
+    def test_seal_script_never_traces_the_token(self):
+        synthetic_token = "synthetic-xtrace-token-not-real"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake_kubeseal = root / "kubeseal"
+            # Falha depois de ler o token: o restante da selagem ja e coberto acima.
+            fake_kubeseal.write_text("#!/bin/sh\ncat > /dev/null\nexit 1\n", encoding="utf-8")
+            fake_kubeseal.chmod(0o755)
+            base = {key: value for key, value in os.environ.items() if key != "GHCR_READ_TOKEN"}
+            base["PATH"] = f"{root}:{Path(sys.executable).parent}:{base['PATH']}"
+            command = [str(SEAL_SCRIPT), "--username", "apae-bot", "--output", str(root / "out.yaml")]
+            cases = {
+                "bash -x com variavel": (["bash", "-x", *command], {"GHCR_READ_TOKEN": synthetic_token}, ""),
+                "bash -x com stdin": (["bash", "-x", *command, "--token-stdin"], {}, synthetic_token + "\n"),
+                "SHELLOPTS herdado": (command, {"GHCR_READ_TOKEN": synthetic_token, "SHELLOPTS": "xtrace"}, ""),
+            }
+            for case, (args, extra, stdin) in cases.items():
+                with self.subTest(case=case):
+                    result = subprocess.run(args, capture_output=True, text=True, input=stdin,
+                                            env={**base, **extra})
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn("+ set -euo pipefail", result.stderr)  # o trace estava ligado
+                    self.assertNotIn(synthetic_token, result.stdout + result.stderr)
+
     def test_seal_script_rejects_placeholder_or_empty_token(self):
         with tempfile.TemporaryDirectory() as tmp:
             for bad in ("", "SUBSTITUIR_PELO_BLOCO_CIFRADO_VIA_KUBESEAL"):

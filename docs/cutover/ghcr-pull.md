@@ -1,6 +1,6 @@
 # Credencial privada do GHCR em produção (`ghcr-pull`)
 
-Este guia descreve a estrutura do `SealedSecret` `ghcr-pull` no namespace `apae-prod`, a ligação nos quatro overlays `cutover`, o procedimento para selar o PAT classic (`read:packages`) e a ordem segura para migrar de imagens locais (`docker.io/apae-local/...` com `imagePullPolicy: Never`) para o GHCR privado sem indisponibilidade em produção.
+Este guia descreve a estrutura do `SealedSecret` `ghcr-pull` no namespace `apae-prod`, a ligação nos quatro overlays `cutover`, o procedimento para selar o PAT classic (`read:packages`) e a ordem segura para migrar de imagens locais (`docker.io/apae-local/...` com `imagePullPolicy: Never`) para o GHCR privado sem deixar um produto fora do ar por falha de download.
 
 ## Arquitetura adotada
 
@@ -59,7 +59,7 @@ Use um **PAT classic** somente com **`read:packages`**, com acesso aos sete paco
      --cert /tmp/apae-sealed-secrets-pub.pem
    ```
 
-4. Antes de abrir o PR, confira que o token lê cada pacote. Repita o último comando para as sete imagens, com uma tag `sha-<commit>` existente:
+4. Antes de abrir o PR, confira que o token lê cada pacote. Isso testa só o acesso da estação, não o do nó. Repita o último comando para as sete imagens, com uma tag `sha-<commit>` existente:
 
    ```bash
    export DOCKER_CONFIG=$(mktemp -d)
@@ -68,26 +68,108 @@ Use um **PAT classic** somente com **`read:packages`**, com acesso aos sete paco
    docker logout ghcr.io; rm -rf "$DOCKER_CONFIG"; unset DOCKER_CONFIG
    ```
 
-Anote a data de expiração do PAT. Com `Recreate`, um token vencido ou sem acesso deixa o produto **fora do ar** no próximo deploy, porque o pod antigo sai antes do download. Para rotacionar, repita os passos 2 a 4, faça o merge e sincronize `ghcr-pull-prod`.
+Anote a data de expiração do PAT. Com `Recreate`, um token vencido ou sem acesso deixa o produto **fora do ar** no próximo deploy, porque o pod antigo sai antes do download. Para rotacionar, repita os passos 2 a 4, faça o merge, sincronize `ghcr-pull-prod` e [valide o download no nó](#validar-o-download-no-nó-com-um-pod-descartável).
 
 ## Ordem segura de ativação
 
 O ponto crítico: a base dos produtos define `imagePullPolicy: Always`. **Apenas apagar** a linha `Never` de uma imagem `docker.io/apae-local/...` faria o kubelet tentar baixá-la de um registro onde ela não existe. A troca intermediária é de `Never` para `IfNotPresent`.
 
-1. **Integrar esta mudança antes do #225.** Sem sync automático nos produtos, o merge não reinicia nada: a `apae-root` (automática na VPS) apenas registra `ghcr-pull-prod`, e os produtos ficam `OutOfSync`. Sincronize **um produto por vez**. Cada sync reinicia os pods daquele produto (`Recreate`, indisponibilidade até as sondas passarem), ainda com a imagem local e `Never`. O Secret não precisa existir nesse momento: há no máximo um aviso de Secret de pull ausente nos eventos.
+Em produção, `ghcr-pull-prod` e as quatro Applications de produto têm sync **manual**. O merge na branch muda só o Git: a `apae-root` registra `ghcr-pull-prod`, os produtos ficam `OutOfSync` e nada reinicia.
+
+1. **Integrar esta mudança**, sem sincronizar os produtos.
 2. **Selar o PAT** (seção anterior), em PR próprio para `deploy/k3s-cutover-169`.
-3. **Criar o Secret (portão obrigatório).** Sincronize manualmente `ghcr-pull-prod`. Não sincronize com o placeholder. Confirme:
+3. **Criar o Secret antes de qualquer produto.** Sincronize manualmente `ghcr-pull-prod`. Não sincronize com o placeholder. Confirme:
 
    ```bash
    sudo k3s kubectl get secret ghcr-pull -n apae-prod -o jsonpath='{.type}{"\n"}'
    # esperado: kubernetes.io/dockerconfigjson
    ```
 
-4. **Integrar o #225**, caso ainda esteja aberto.
-5. **Liberar um produto por vez**, em PR que troca somente `imagePullPolicy: Never` por `imagePullPolicy: IfNotPresent` no `local-images.yaml` do produto. A imagem local continua em uso. Preserve `Recreate`, `rollingUpdate: null`, `enableServiceLinks: false` e `requests.cpu: 50m`.
-6. **Primeira imagem do GHCR.** O receptor da #226 passa a aceitar o produto e grava `newName: ghcr.io/ifpbesp/<imagem>` com o digest verificado no próximo merge na `main` dele. Acompanhe o rollout, a saúde HTTP, os fluxos principais e a memória do nó antes de liberar o próximo. Ordem sugerida: Site, depois os demais.
+4. **Validar o download no nó** com o [Pod descartável](#validar-o-download-no-nó-com-um-pod-descartável), para cada imagem do GHCR que for liberada, usando o digest exato. Sem esse resultado, não sincronize o produto.
+5. **Sincronizar um produto por vez, em janela acordada.** Cada sync que muda o Pod reinicia o produto (`Recreate`: fora do ar até as sondas passarem). Acompanhe o rollout, a saúde HTTP, os fluxos principais e a memória do nó antes do próximo. Ordem sugerida: Site, depois os demais.
 
-### Condições por produto antes do passo 5
+Cada produto passa por duas liberações:
+
+* **Preparação, ainda com a imagem local:** em PR próprio, troque somente `imagePullPolicy: Never` por `imagePullPolicy: IfNotPresent` no `local-images.yaml`. Preserve `Recreate`, `rollingUpdate: null`, `enableServiceLinks: false` e `requests.cpu: 50m`. O sync aplica juntos essa troca e o `imagePullSecrets`, com um único reinício.
+* **Primeira imagem do GHCR:** no próximo merge na `main` do produto, o receptor da #226 grava `newName: ghcr.io/ifpbesp/<imagem>` com o digest verificado. A Application fica `OutOfSync`. Faça o passo 4 com esse digest e só então o passo 5.
+
+Antes de qualquer sync de produto, confira no diff do Argo CD quais imagens mudam. Um digest já gravado na branch é liberado junto, mesmo que o sync tenha outro motivo.
+
+## Validar o download no nó com um Pod descartável
+
+Este é um roteiro para quem tem autorização de operar o cluster. O Pod usa o mesmo namespace e o mesmo `imagePullSecrets` dos produtos, e substitui o entrypoint da imagem: a aplicação não inicia, não conecta no banco e não roda migrations. Ele não tem o label `app`, então nenhum Service o seleciona.
+
+1. Descubra os digests que o sync vai aplicar, em um checkout atualizado da `deploy/k3s-cutover-169`:
+
+   ```bash
+   kustomize build kubernetes/<produto>/overlays/cutover | grep 'image: ghcr.io/'
+   ```
+
+2. Na VPS, crie um Pod por imagem:
+
+   ```bash
+   IMAGE='ghcr.io/ifpbesp/<imagem>@sha256:<digest>'
+   POD="ghcr-pull-check-$(date +%s)"
+   sudo k3s kubectl create -f - <<EOF
+   apiVersion: v1
+   kind: Pod
+   metadata:
+     name: $POD
+     namespace: apae-prod
+   spec:
+     restartPolicy: Never
+     activeDeadlineSeconds: 600
+     automountServiceAccountToken: false
+     enableServiceLinks: false
+     imagePullSecrets:
+       - name: ghcr-pull
+     containers:
+       - name: pull
+         image: $IMAGE
+         imagePullPolicy: Always
+         command: ["/bin/sh", "-c", "exit 0"]
+         resources:
+           requests: {cpu: 10m, memory: 16Mi}
+           limits: {cpu: 100m, memory: 64Mi}
+         securityContext:
+           runAsNonRoot: true
+           runAsUser: 65534
+           readOnlyRootFilesystem: true
+           allowPrivilegeEscalation: false
+           capabilities: {drop: [ALL]}
+   EOF
+   ```
+
+3. Leia os eventos, repetindo o comando até aparecer o resultado do download:
+
+   ```bash
+   sudo k3s kubectl -n apae-prod get events --field-selector "involvedObject.name=$POD"
+   ```
+
+   | Evento | Resultado |
+   | --- | --- |
+   | `Pulled` com `Successfully pulled image` e o digest esperado | **Aprovado.** O estado final do contêiner não importa: sem `/bin/sh` na imagem ele falha ao iniciar, mas o download já aconteceu. |
+   | `FailedToRetrieveImagePullSecret`, `Failed`, `ErrImagePull` ou `ImagePullBackOff` | **Reprovado.** Revise o Secret, o acesso do PAT ao pacote e o digest. |
+   | `FailedScheduling` ou nenhum evento de download | **Inconclusivo.** Resolva a causa (memória, por exemplo) e repita. |
+
+4. Apague o Pod:
+
+   ```bash
+   sudo k3s kubectl -n apae-prod delete pod "$POD"
+   ```
+
+A imagem baixada fica no nó, o que encurta a indisponibilidade do sync seguinte.
+
+## Sync automático em produção
+
+Esta mudança não habilita o sync automático. O backup da #108 aborta a captura se qualquer uma das quatro Applications de produção estiver com ele habilitado, porque o Argo CD poderia religar os workloads durante a pausa. A automação fica condicionada a:
+
+1. rollout e revert validados em homologação com as imagens reais (#210);
+2. um ensaio que comprove captura, pausa e retomada dos workloads pelo backup com a automação prevista. Se a solução for suspender o sync durante a janela, considere que a `apae-root` tem `selfHeal` e reaplica a configuração das Applications filhas.
+
+Até lá, o receptor da #226 grava o digest no Git e a liberação em produção continua dependendo do sync manual.
+
+### Condições por produto antes da primeira imagem do GHCR
 
 Situação lida em 8 de dezembro de 2026. Reconfirme na data.
 
@@ -102,5 +184,5 @@ Imagens publicadas pela CI podem ter variáveis de build diferentes das constru�
 
 ## Rollback
 
-* Falha de pull ou regressão depois do passo 6: com o sync automático, **reverta o commit de produção** em `deploy/k3s-cutover-169`. O overlay volta a `docker.io/apae-local/...`, que `IfNotPresent` encontra no nó. Não remova as imagens locais do containerd até o aceite.
+* Falha de pull ou regressão depois da liberação: **reverta o commit de produção** em `deploy/k3s-cutover-169` e sincronize manualmente o produto. O overlay volta a `docker.io/apae-local/...`, que `IfNotPresent` encontra no nó. Não remova as imagens locais do containerd até o aceite.
 * Reverter a imagem não desfaz migrations de banco.
