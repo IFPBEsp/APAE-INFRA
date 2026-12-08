@@ -203,13 +203,16 @@ class RealEnvironmentTest(unittest.TestCase):
                     self.assertNotIn(key, seen)
                     seen.add(key)
 
-    def test_product_applications_keep_the_expected_sync_policy(self):
-        for environment in ("dev", "prod"):
+    def test_product_applications_keep_a_safe_sync_policy(self):
+        # Producao fica manual: o backup da #108 aborta se alguma destas Applications
+        # tiver auto-sync. Homologacao pode ser manual ou automatica sem prune/selfHeal.
+        safe = {"enabled": True, "prune": False, "selfHeal": False, "allowEmpty": False}
+        for environment, allowed in (("dev", (None, safe)), ("prod", (None,))):
             for _, directory in PRODUCTS.values():
                 path = ROOT / f"argocd/apps/{environment}/{directory}-{environment}.yaml"
                 app = yaml.safe_load(path.read_text())
                 with self.subTest(application=app["metadata"]["name"]):
-                    self.assertNotIn("automated", app["spec"]["syncPolicy"])
+                    self.assertIn(app["spec"]["syncPolicy"].get("automated"), allowed)
 
 
 class SignatureIdentityTest(unittest.TestCase):
