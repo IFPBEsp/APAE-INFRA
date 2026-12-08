@@ -32,8 +32,10 @@ Atendimento e Gestão Escolar referenciam pacientes do Geral. Atendimento també
 - O bootstrap Ansible provisiona o namespace com Pod Security `restricted`, a StorageClass e o AppProject. O Argo CD gerencia as cargas do namespace pelo projeto `apae-postgresql`. O projeto permite apenas os tipos de recursos necessários e tem sync manual.
 - Instale o controller Sealed Secrets antes do primeiro sync em um cluster novo. A credencial administrativa de bootstrap usa o escopo estrito da [#93](https://github.com/IFPBEsp/APAE-INFRA/issues/93). Para rotacionar, atualizar a senha também no PostgreSQL via `psql` e resealar a credencial. O entrypoint usa a senha quando inicializa um volume vazio.
 - O Service é ClusterIP. A NetworkPolicy mantém ingress e egress fechados.
-  O StatefulSet exige o Secret `postgresql-tls` no mesmo namespace para
-  iniciar com TLS. O `pg_hba.conf` exige TLS e SCRAM para conexões TCP e
+  O overlay `cluster` usa o SealedSecret estrito `postgresql-server-tls`
+  da #169 e monta o Secret homônimo no StatefulSet. A CA pública do corte
+  permanece no overlay `client-trust`. O `pg_hba.conf` do cluster
+  exige TLS e SCRAM para conexões TCP e
   mantém o acesso administrativo pelo socket Unix. Siga o
   [aceite de TLS](migracao.md#preparar-e-validar-tls) antes de autorizar
   backends e Jobs de migration no corte.

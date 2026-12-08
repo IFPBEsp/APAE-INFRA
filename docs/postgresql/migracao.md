@@ -5,28 +5,42 @@ Os comandos abaixo usam o k3s e o Docker da VPS. Execute as operações com um s
 ## Ensaio isolado
 
 Crie o namespace abaixo e reutilize a StorageClass do destino principal.
-Use uma credencial nova com o controller Sealed Secrets da VPS. Depois de
-criar e rotular o namespace, provisione o Secret TLS conforme
-[Preparar e validar TLS](#preparar-e-validar-tls), com um certificado que
-cubra `postgresql.apae-data-rehearsal.svc.cluster.local`.
+Use um certificado de ensaio cujo SAN inclua
+`postgresql.apae-data-rehearsal.svc.cluster.local`. Indique em
+`PG_TLS_CERT_FILE` e `PG_TLS_KEY_FILE` os caminhos absolutos da cadeia e
+da chave do ensaio. A cópia temporária do overlay recebe SealedSecrets
+gerados especificamente para esse namespace.
 
 ```bash
-set -o pipefail
-sudo k3s kubectl create namespace apae-data-rehearsal
-sudo k3s kubectl label namespace apae-data-rehearsal pod-security.kubernetes.io/enforce=restricted
-```
+set -euo pipefail
+umask 077
+pg_namespace=apae-data-rehearsal
+sudo k3s kubectl create namespace "$pg_namespace"
+sudo k3s kubectl label namespace "$pg_namespace" pod-security.kubernetes.io/enforce=restricted
 
-Com o Secret `postgresql-tls` disponível no namespace de ensaio, continue.
+work_dir=$(mktemp -d)
+trap 'rm -rf -- "$work_dir"' EXIT
+cp -R kubernetes/infra/postgresql/. "$work_dir/"
+overlay="$work_dir/overlays/cluster"
+sed -i "s/^namespace: apae-data$/namespace: $pg_namespace/" "$overlay/kustomization.yaml"
 
-```bash
-set -o pipefail
-openssl rand -hex 48 | tr -d '\n' |
-  sudo k3s kubectl -n apae-data-rehearsal create secret generic postgresql-admin \
-    --from-file=password=/dev/stdin --dry-run=client -o json |
+seal_for_namespace() {
   sudo kubeseal --kubeconfig /etc/rancher/k3s/k3s.yaml \
-    --controller-namespace kube-system --controller-name sealed-secrets-controller --format yaml |
-  sudo k3s kubectl apply -f -
-sudo k3s kubectl -n apae-data-rehearsal apply -k kubernetes/infra/postgresql/base
+    --controller-namespace kube-system --controller-name sealed-secrets-controller \
+    --scope strict --format yaml
+}
+
+openssl rand -hex 48 | tr -d '\n' |
+  sudo k3s kubectl -n "$pg_namespace" create secret generic postgresql-admin \
+    --from-file=password=/dev/stdin --dry-run=client -o json |
+  seal_for_namespace > "$overlay/admin-sealedsecret.yaml"
+
+sudo k3s kubectl -n "$pg_namespace" create secret tls postgresql-server-tls \
+  --cert="$PG_TLS_CERT_FILE" --key="$PG_TLS_KEY_FILE" --dry-run=client -o json |
+  seal_for_namespace > "$overlay/server-tls-sealedsecret.yaml"
+
+sudo k3s kubectl apply -k "$overlay"
+sudo k3s kubectl -n "$pg_namespace" rollout status statefulset/postgresql --timeout=5m
 bash scripts/postgresql/rehearse.sh
 ```
 
@@ -43,33 +57,39 @@ Recrie o Pod de ensaio e confira que o PVC, a identidade do cluster PostgreSQL e
 
 ## Preparar e validar TLS
 
-Antes de sincronizar o StatefulSet, provisione o Secret `postgresql-tls`
-no namespace do banco. Use certificado de servidor emitido por uma CA
-confiável, com o DNS do Service no SAN. Para o corte, o DNS é
-`postgresql.apae-data.svc.cluster.local`. Use o DNS de ensaio no
-certificado correspondente. Forneça a cadeia em `tls.crt`, com o
-certificado do servidor primeiro, e a chave privada em `tls.key`.
-Mantenha a chave fora do Git e distribua aos clientes somente a CA.
+O overlay `cluster` usa o SealedSecret estrito
+`apae-data/postgresql-server-tls` do
+[PR #204](https://github.com/IFPBEsp/APAE-INFRA/pull/204). O controller
+gera o Secret TLS homônimo com `tls.crt` e `tls.key`. A CA pública do
+corte está em `overlays/client-trust/ca.crt`. Os clientes de produção
+continuam montando o ConfigMap `postgresql-client-ca` em
+`/etc/apae-db/ca.crt`, conforme a #169.
 
-No shell administrativo, indique em `PG_TLS_CERT_FILE` e `PG_TLS_KEY_FILE`
-os arquivos protegidos aprovados. Use `apae-data-rehearsal` como namespace
-para o ensaio.
+Antes de sincronizar o StatefulSet em um cluster novo, sincronize os
+SealedSecrets `postgresql-admin` e `postgresql-server-tls` e confirme que
+os dois Secrets foram gerados. Mantenha a NetworkPolicy de isolamento
+ativa. O overlay adiciona um único volume `server-tls`, configura
+`ssl=on` e aplica `require-tls.conf`. Esse arquivo rejeita conexões TCP
+da role `apae_cluster_admin`, exige SCRAM nas conexões `hostssl` e
+rejeita o restante do tráfego TCP. A role administrativa continua
+restrita ao socket Unix. Após o rollout, confirme que `SHOW ssl`
+retorna `on` e que `pg_hba_file_rules` não contém erros.
+
+Para renovar o certificado, use um SAN que cubra
+`postgresql.apae-data.svc.cluster.local` e preserve a CA dos clientes.
+Substitua somente o SealedSecret de servidor na revisão Git aprovada.
+A cadeia em `tls.crt` deve começar pelo certificado do servidor. Mantenha
+a chave privada fora do Git. Com os caminhos de certificado e chave
+em `PG_TLS_CERT_FILE` e `PG_TLS_KEY_FILE`, gere o manifesto cifrado:
 
 ```bash
 set -o pipefail
-pg_namespace=apae-data
-sudo k3s kubectl -n "$pg_namespace" create secret tls postgresql-tls \
-  --cert="$PG_TLS_CERT_FILE" --key="$PG_TLS_KEY_FILE" --dry-run=client -o yaml |
-  sudo k3s kubectl apply --server-side -f -
+sudo k3s kubectl -n apae-data create secret tls postgresql-server-tls \
+  --cert="$PG_TLS_CERT_FILE" --key="$PG_TLS_KEY_FILE" --dry-run=client -o json |
+  sudo kubeseal --kubeconfig /etc/rancher/k3s/k3s.yaml \
+    --controller-namespace kube-system --controller-name sealed-secrets-controller \
+    --scope strict --format yaml > server-tls-sealedsecret.yaml
 ```
-
-Sincronize o StatefulSet com a NetworkPolicy de isolamento ainda ativa.
-O StatefulSet configura `ssl=on` e lê o certificado e a chave do Secret.
-O `pg_hba.conf` rejeita TCP sem TLS com `hostnossl ... reject` e exige
-SCRAM nas conexões `hostssl`. A role `apae_cluster_admin` continua
-restrita ao socket Unix. Confirme que o rollout concluiu, que `SHOW ssl`
-retorna `on` e que `pg_hba_file_rules` não contém erros, consultando
-pelo socket administrativo.
 
 Com o destino principal ainda isolado, ensaie com as imagens e drivers dos
 backends e dos Jobs de migration. No ambiente de ensaio, permita TCP/5432
@@ -116,7 +136,7 @@ validados. Com os produtos ainda em manutenção, repita os testes positivo
 e negativo no destino pelos mesmos caminhos, observe as sessões reais e
 confirme que uma origem fora da allowlist continua sem conectividade.
 Se algum requisito falhar, retire a regra de acesso aplicada e mantenha
-o banco isolado. Na renovação, atualize o Secret, programe o rollout e
+o banco isolado. Na renovação, sincronize o SealedSecret atualizado, programe o rollout e
 repita os testes antes de liberar os consumidores.
 
 ## Corte na janela da #169

@@ -1,10 +1,11 @@
-# ADR — Adoção de Ansible com GitHub Actions para gerenciamento da VPS
+# ADR 004 — Adoção de Ansible com GitHub Actions para gerenciamento da VPS
 
 ## Status
 
-Aceito como decisão arquitetural do estudo de Ansible; implementação e validação operacional pendentes.
-
-A consolidação da divisão de responsabilidades com o estudo anterior de Terraform permanece vinculada à [issue #86](https://github.com/IFPBEsp/APAE-INFRA/issues/86). Este registro não comprova implantação na VPS nem conclusão dessa consolidação.
+- **Status** — Aceito
+- **Data do registro** — 2026-10-14
+- **Aprovação** — [henriquetomazzz](https://github.com/IFPBEsp/APAE-INFRA/pull/80#pullrequestreview-5600607852), revisão do PR #80 em 2026-10-21.
+- **Escopo** — decisão do estudo de Ansible. A delimitação para a HostGator foi documentada na [#86](https://github.com/IFPBEsp/APAE-INFRA/issues/86).
 
 ## Contexto
 
@@ -26,11 +27,13 @@ Cada recurso terá uma única ferramenta responsável por seu estado declarado:
 | --- | --- |
 | **Ansible** | Sistema operacional, usuários, SSH, pacotes, permissões, firewall local, serviços e agentes do host; instalação, configuração e manutenção do k3s; instalação e atualização do ArgoCD com versão fixada e validada. |
 | **GitHub Actions** | Validação e orquestração das execuções aprovadas, sem assumir a propriedade dos recursos. |
-| **ArgoCD** | Applications filhas e recursos Kubernetes atribuídos a elas: workloads, observabilidade do cluster, CRDs, NGINX Gateway Fabric, GatewayClass, Gateway, HTTPRoute e cert-manager quando implementado. |
+| **ArgoCD** | Applications filhas e recursos Kubernetes sob sua responsabilidade: workloads, coletores do cluster, CRDs, NGINX Gateway Fabric, GatewayClass, Gateway, HTTPRoute e cert-manager quando implementado. |
 | **Terraform** | Recursos externos ao host, como VPS, rede, volumes, DNS e firewall do provedor, somente quando houver integração suportada. Provisionamento não automatizável será uma exceção documentada. |
 | **cloud-init** | Preparação mínima do acesso inicial de novas VPS, somente se houver suporte do provedor; não realiza configuração recorrente. |
 
 O **AppProject de bootstrap e a Application raiz permanecem sob responsabilidade do Ansible enquanto `project.yaml` e `app-of-apps.yaml` estiverem excluídos do caminho reconciliado pelo ArgoCD**. Ansible não aplicará diretamente workloads ou rotas que pertençam ao ArgoCD após o bootstrap.
+
+A hospedagem da stack de observabilidade segue o [ADR 007](007-observabilidade-no-servidor-ideia.md).
 
 As Applications de infraestrutura terão permissões específicas e ordenação que disponibilize os CRDs antes dos controllers e recursos dependentes. A política de sincronização das Applications filhas deverá ser respeitada, sem pressupor sincronização automática.
 
@@ -100,7 +103,7 @@ A ratificação dessa delimitação com o time e a atualização dos documentos 
 - Playbooks e manifests não substituem backups do datastore do k3s, volumes, bancos de dados e material sensível. A restauração deverá ser testada.
 - A execução depende da disponibilidade do GitHub Actions e da conectividade SSH. A contingência por operador autorizado deverá ser registrada e as mudanças permanentes incorporadas ao Git.
 
-## Implementação pendente
+## Encaminhamentos do estudo
 
 Antes da entrada em produção, será necessário:
 

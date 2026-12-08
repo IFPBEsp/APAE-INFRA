@@ -2,44 +2,25 @@
 
 [← Voltar ao índice](README.md)
 
-Decisões arquiteturais relevantes devem ser documentadas quando necessário.
+Use um Architecture Decision Record (ADR) para registrar escolhas relevantes
+sobre infraestrutura, operação ou divisão de responsabilidades. Decisões
+pequenas e reversíveis podem ser registradas na issue ou no PR correspondente.
 
-Sempre que possível, recomenda-se utilizar **Architecture Decision Records (ADR)**.
+1. Consulte o [índice de ADRs](../adr/README.md) e escolha o próximo número livre.
+2. Copie o [template](../adr/template.md) para `docs/adr/NNN-titulo.md`.
+3. Registre contexto, alternativas, decisão, motivação, consequências e status.
+   Use a data do registro em `AAAA-MM-DD`. Se faltar uma data histórica
+   verificável, registre a lacuna.
+4. Vincule a evidência da decisão, com data e aprovadores quando registrados.
+   A revisão de um documento ou o merge de código têm o alcance indicado na
+   fonte. Registre implantação, validação e aceite operacional separadamente.
+5. Atualize o [índice de ADRs](../adr/README.md) e a
+   [documentação geral](../README.md#decisões-arquiteturais).
 
-Uma possível estrutura é:
+Use **Proposto** enquanto a aprovação estiver pendente, **Aceito** quando
+houver evidência da decisão e **Substituído** quando outro ADR assumir seu
+escopo. Preserve o registro anterior e vincule os dois ADRs nesse caso.
 
-```text
-docs/
-└── adr/
-    ├── 001-adocao-kubernetes.md
-    ├── 002-adocao-argocd.md
-    └── 003-estrategia-gitops.md
-```
-
-Um ADR deve registrar, de forma resumida:
-
-```text
-Contexto
-↓
-Alternativas consideradas
-↓
-Decisão
-↓
-Motivação
-↓
-Consequências
-```
-
-Exemplos de decisões que podem justificar um ADR:
-
-* Kubernetes ou Docker Compose;
-* Distribuição Kubernetes utilizada;
-* Traefik ou NGINX;
-* Estratégia de GitOps;
-* Organização dos ambientes;
-* Estratégia de observabilidade;
-* Estratégia de armazenamento de secrets.
-
-ADRs não precisam ser utilizados para decisões pequenas ou facilmente reversíveis.
-
----
+Exemplos que justificam um ADR incluem a escolha de um orquestrador, a
+estratégia de GitOps, a divisão dos ambientes, o gerenciamento de
+credenciais e a localização dos serviços de observabilidade.

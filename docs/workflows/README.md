@@ -11,6 +11,7 @@
 | [ansible-ci.yml](ansible-ci.md) | Validação de playbooks, roles e inventários Ansible. |
 | [java-backend-ci.yml](java-backend-ci.md) | CI reutilizável para backends Java/Maven. |
 | [frontend-ci.yml](frontend-ci.md) | CI reutilizável para frontends Node.js/Next.js. |
+| [reusable-playwright.yml](reusable-playwright.md) | Testes E2E reutilizáveis com Playwright, com cache de navegadores e sharding. |
 
 ## GitOps e releases
 

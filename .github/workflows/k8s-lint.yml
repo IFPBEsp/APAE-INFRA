@@ -34,6 +34,7 @@ jobs:
         kubernetes/infra
         kubernetes/infra/postgresql/base
         kubernetes/infra/postgresql/overlays/cluster
+        kubernetes/infra/postgresql/overlays/client-trust
         kubernetes/infra/nginx-gateway-tls/staging
         kubernetes/infra/nginx-gateway-tls/production
         kubernetes/sealed-secrets/base

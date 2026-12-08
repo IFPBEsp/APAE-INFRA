@@ -17,3 +17,26 @@ Validação realizada em 2 de dezembro de 2026 na VPS APAE, no k3s `v1.36.5+k3s1
 | Origem | Container `apae-postgres` continuou `running/healthy` com o volume de origem. |
 
 Os testes funcionais foram executados via SQL. Os deploys reais e seus Jobs de migration terão validação com credenciais de aplicação durante a [#169](https://github.com/IFPBEsp/APAE-INFRA/issues/169). Nesse momento será registrado o corte definitivo. Os arquivos temporários do ensaio foram removidos e o StatefulSet de ensaio ficou com zero réplicas e o PVC retido. A estratégia de backups recuperáveis fora da VPS é acompanhada pela [#108](https://github.com/IFPBEsp/APAE-INFRA/issues/108).
+
+## TLS e clientes de migração em 08/12/2026
+
+O ensaio executou a imagem fixada do PostgreSQL 16.16 em um contêiner
+descartável. Foram usadas as opções do StatefulSet e o `pg_hba.conf`
+renderizados pelo overlay `cluster`, com dados, CA e credenciais de
+teste. O overlay renderizou um único volume TLS para o Secret
+`postgresql-server-tls`. A CA pública em `overlays/client-trust/ca.crt`
+é idêntica à do #204 e à da branch operacional do corte.
+
+| Verificação | Resultado observado |
+| --- | --- |
+| PostgreSQL pelo socket administrativo | `ssl=on`, `password_encryption=scram-sha-256` e nenhum erro em `pg_hba_file_rules` |
+| Conexão de backend, pgJDBC 42.7.12 com `sslmode=verify-full` | Consulta retornou `ssl=true`, TLS 1.3 e cifra `TLS_AES_256_GCM_SHA384` |
+| Flyway 11.14.1 com `sslmode=verify-full` e role de migração | Migração de teste aplicada e sessão registrada com TLS 1.3 |
+| Prisma Client 6.19.0 com `sslmode=require`, `sslaccept=strict` e CA em `sslcert` | Consulta retornou `ssl=true` e TLS 1.3 |
+| `prisma migrate deploy` 6.19.0 com a mesma política TLS | Migração de teste aplicada e sessão registrada com TLS 1.3 |
+| TCP com criptografia desabilitada para as quatro roles | Rejeição explícita por `pg_hba.conf` por falta de criptografia |
+
+As sessões foram conferidas em `pg_stat_ssl`. O ensaio valida o servidor
+e os clientes usados para conectar e migrar. A verificação com as imagens
+completas dos produtos e os Jobs operacionais, pelo Service e pela
+NetworkPolicy da VPS, segue no roteiro da #169.

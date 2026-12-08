@@ -136,12 +136,23 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
         pod = statefulset['spec']['template']['spec']
         postgres = next(container for container in pod['containers'] if container['name'] == 'postgres')
         self.assertIn('ssl=on', postgres['args'])
-        mount = next(mount for mount in postgres['volumeMounts'] if mount['name'] == 'tls')
+        mount, = [mount for mount in postgres['volumeMounts']
+                  if mount['mountPath'] == '/etc/postgresql/tls']
+        self.assertEqual(mount['name'], 'server-tls')
         self.assertTrue(mount['readOnly'])
         self.assertIn(f"ssl_cert_file={mount['mountPath']}/tls.crt", postgres['args'])
         self.assertIn(f"ssl_key_file={mount['mountPath']}/tls.key", postgres['args'])
-        secret = next(volume['secret'] for volume in pod['volumes'] if volume['name'] == 'tls')
-        self.assertEqual(secret, {'secretName': 'postgresql-tls', 'defaultMode': 0o440})
+        secrets = {volume['name']: volume['secret'] for volume in pod['volumes'] if 'secret' in volume}
+        self.assertEqual(set(secrets), {'secret', 'server-tls'})
+        self.assertEqual(secrets['server-tls'], {
+            'secretName': 'postgresql-server-tls', 'defaultMode': 0o640,
+        })
+        sealed, = [item for item in resources if item['kind'] == 'SealedSecret'
+                   and item['metadata']['name'] == 'postgresql-server-tls']
+        self.assertEqual(sealed['metadata']['namespace'], statefulset['metadata']['namespace'])
+        self.assertEqual(sealed['spec']['template']['metadata']['name'], secrets['server-tls']['secretName'])
+        self.assertEqual(sealed['spec']['template']['type'], 'kubernetes.io/tls')
+        self.assertEqual(set(sealed['spec']['encryptedData']), {'tls.crt', 'tls.key'})
 
         auth_volume = next(volume for volume in pod['volumes'] if volume['name'] == 'auth')
         config = next(resource for resource in resources
@@ -151,8 +162,8 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
         self.assertEqual(rules, [
             ['local', 'all', 'apae_cluster_admin', 'peer', 'map=postgresql'],
             ['host', 'all', 'apae_cluster_admin', 'all', 'reject'],
-            ['hostnossl', 'all', 'all', 'all', 'reject'],
             ['hostssl', 'all', 'all', 'all', 'scram-sha-256'],
+            ['host', 'all', 'all', 'all', 'reject'],
         ])
 
 
