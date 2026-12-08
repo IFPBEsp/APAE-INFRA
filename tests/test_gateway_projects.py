@@ -39,6 +39,7 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
         self.infra = load('argocd/project-infra.yaml')
         self.gateway = load('argocd/project-gateway.yaml')
         self.cert_manager = load('argocd/project-cert-manager.yaml')
+        self.minio = load('argocd/project-minio.yaml')
         self.postgresql = load('argocd/project-postgresql.yaml')
 
     def test_root_can_register_applications_but_cannot_deploy_workloads(self):
@@ -74,6 +75,7 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
             'nginx-gateway-fabric': self.gateway,
             'nginx-gateway': self.gateway,
             'cert-manager': self.cert_manager,
+            'minio': self.minio,
             'postgresql': self.postgresql,
         }
         applications = sorted((ROOT / 'argocd/apps/infra').glob('*.yaml'))
@@ -206,7 +208,8 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
         bootstrap = next(task for task in tasks if 'loop' in task)['loop']
         for project in ('project.yaml', 'project-infra.yaml', 'project-gateway.yaml',
                         'project-cert-manager.yaml', 'postgresql-bootstrap.yaml',
-                        'project-postgresql.yaml', 'project-sealed-secrets.yaml'):
+                        'project-postgresql.yaml', 'project-sealed-secrets.yaml',
+                        'project-minio.yaml', 'infra/local-path-retain.yaml'):
             self.assertLess(bootstrap.index(project), bootstrap.index('app-of-apps.yaml'))
         self.assertLess(bootstrap.index('project-sealed-secrets.yaml'),
                         bootstrap.index('infra/sealed-secrets.yaml'))
@@ -274,6 +277,24 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
                 for key, annotation, prefix in fields:
                     self.assertEqual(template['metadata']['annotations'][f'gitops.apae.org.br/{annotation}'],
                                      prefix + config['data'][key])
+
+    def test_minio_root_is_limited_to_volume_initialization(self):
+        pod = load('kubernetes/minio/production/deployment.yaml')['spec']['template']['spec']
+        self.assertEqual(pod['securityContext']['runAsUser'], 1000)
+        self.assertTrue(pod['securityContext']['runAsNonRoot'])
+        for container in pod['containers']:
+            security = container['securityContext']
+            self.assertTrue(security.get('runAsNonRoot', True))
+            self.assertNotEqual(security.get('runAsUser', 1000), 0)
+        [init] = pod['initContainers']
+        self.assertEqual(init['name'], 'data-permissions')
+        self.assertEqual(init['volumeMounts'], [{'name': 'data', 'mountPath': '/data'}])
+        security = init['securityContext']
+        self.assertEqual(security['runAsUser'], 0)
+        self.assertFalse(security['allowPrivilegeEscalation'])
+        self.assertFalse(security.get('privileged', False))
+        self.assertTrue(security['readOnlyRootFilesystem'])
+        self.assertEqual(security['capabilities'], {'drop': ['ALL'], 'add': ['CHOWN', 'FOWNER']})
 
 
 if __name__ == '__main__':
