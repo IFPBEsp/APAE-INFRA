@@ -532,7 +532,48 @@ jobs:
 
             A tag e o digest foram verificados no GHCR. As atestações de proveniência e SBOM SPDX 2.3 foram validadas.
             O overlay foi renderizado com Kustomize e a referência resultante foi verificada.
-            Requer revisão e merge humanos. O sync no ArgoCD permanece manual.
+            Requer revisão e merge humanos. Na mesma execução, o receptor grava o digest em produção
+            (`deploy/k3s-cutover-169`, overlay `cutover`).
+
+      - name: Checkout production manifests
+        id: production-manifests
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: IFPBEsp/APAE-INFRA
+          ref: deploy/k3s-cutover-169
+          path: cutover
+          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
+
+      - name: Promote verified digests to production
+        id: production
+        shell: bash
+        working-directory: cutover
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          APPLICATION: ${{ inputs.application }}
+          SOURCE_REPOSITORY: ${{ inputs.source-repository }}
+          SOURCE_COMMIT: ${{ inputs.source-commit }}
+          PRODUCTION_BRANCH: deploy/k3s-cutover-169
+          VERIFICATION_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          IMAGE: ${{ inputs.image }}
+          IMAGE_DIGEST: ${{ inputs.image-digest }}
+        run: |
+          set -euo pipefail
+          TARGETS_JSON="$(jq -nc --arg image "$IMAGE" --arg digest "$IMAGE_DIGEST" '[{image: $image, digest: $digest}]')"
+          export TARGETS_JSON
+          bot_id="$(gh api --method GET "users/${APP_SLUG}[bot]" --jq '.id')"
+          export COMMIT_AUTHOR_NAME="${APP_SLUG}[bot]"
+          export COMMIT_AUTHOR_EMAIL="${bot_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          # Credencial somente no ambiente do processo; nada e gravado em .git/config.
+          basic="$(printf 'x-access-token:%s' "$APP_TOKEN" | base64 -w0)"
+          echo "::add-mask::$basic"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $basic"
+          "$RUNNER_TEMP/gitops-yaml/bin/python" "$GITHUB_WORKSPACE/scripts/ci/promote_cutover.py"
 
       - name: Publish update summary
         shell: bash
@@ -540,10 +581,12 @@ jobs:
           PR_URL: ${{ steps.pull-request.outputs.pull-request-url }}
           IMAGE: ${{ inputs.image }}
           DIGEST: ${{ inputs.image-digest }}
+          PRODUCTION_COMMIT: ${{ steps.production.outputs.commit }}
         run: |
           set -euo pipefail
           {
             echo "Imagem: $IMAGE@$DIGEST"
+            echo "Producao (deploy/k3s-cutover-169): ${PRODUCTION_COMMIT:-sem alteracao}"
             if [[ -n "$PR_URL" ]]; then
               echo "PR: $PR_URL"
             else
@@ -963,17 +1006,57 @@ jobs:
             - Frontend: digest verificado no GHCR, com atestacoes de proveniencia e SBOM SPDX 2.3
             - Workflow receptor: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
-            **Nao representa aprovacao de homologacao e nao autoriza promocao a producao.**
-            Requer revisao humana; ArgoCD segue a politica configurada no ambiente.
+            Requer revisao humana. Na mesma execucao, o receptor grava os dois digests em producao
+            (`deploy/k3s-cutover-169`, overlay `cutover`) num unico commit.
+
+      - name: Checkout production manifests
+        id: production-manifests
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: IFPBEsp/APAE-INFRA
+          ref: deploy/k3s-cutover-169
+          path: cutover
+          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
+
+      - name: Promote verified digests to production
+        id: production
+        shell: bash
+        working-directory: cutover
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          APPLICATION: ${{ inputs.application }}
+          SOURCE_REPOSITORY: ${{ inputs.source-repository }}
+          SOURCE_COMMIT: ${{ inputs.source-commit }}
+          PRODUCTION_BRANCH: deploy/k3s-cutover-169
+          VERIFICATION_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          TARGETS_JSON="$(jq -c '[.images.backend, .images.frontend | {image, digest}]' "$RUNNER_TEMP/verified-release-input.json")"
+          export TARGETS_JSON
+          bot_id="$(gh api --method GET "users/${APP_SLUG}[bot]" --jq '.id')"
+          export COMMIT_AUTHOR_NAME="${APP_SLUG}[bot]"
+          export COMMIT_AUTHOR_EMAIL="${bot_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          # Credencial somente no ambiente do processo; nada e gravado em .git/config.
+          basic="$(printf 'x-access-token:%s' "$APP_TOKEN" | base64 -w0)"
+          echo "::add-mask::$basic"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $basic"
+          "$RUNNER_TEMP/gitops-yaml/bin/python" "$GITHUB_WORKSPACE/scripts/ci/promote_cutover.py"
 
       - name: Publish candidate summary
         shell: bash
         env:
           PR_URL: ${{ steps.pull-request.outputs.pull-request-url }}
           CANDIDATE: ${{ steps.release-update.outputs.candidate }}
+          PRODUCTION_COMMIT: ${{ steps.production.outputs.commit }}
         run: |
           set -euo pipefail
           echo "Registro candidato: $CANDIDATE" >> "$GITHUB_STEP_SUMMARY"
+          echo "Producao (deploy/k3s-cutover-169): ${PRODUCTION_COMMIT:-sem alteracao}" >> "$GITHUB_STEP_SUMMARY"
           if [[ -n "$PR_URL" ]]; then
             echo "PR: $PR_URL" >> "$GITHUB_STEP_SUMMARY"
           else
