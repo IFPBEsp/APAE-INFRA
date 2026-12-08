@@ -19,6 +19,11 @@ Executar a suíte de testes unitários (Python `unittest`) que valida os própri
 
 Os testes exercitam o código real dos workflows (steps `run`, scripts e manifests), com consultas a serviços externos simuladas por mocks. Nenhum secret de escrita, registro real ou criação de PR é utilizada.
 
+Os testes de alternância Compose/k3s rodam no
+[workflow dedicado](../../.github/workflows/runtime-mode-test.yml).
+O job GitOps define `RUNTIME_MODE_TESTS_SKIP=1` para evitar executá-los
+novamente. Os testes de TLS do runtime continuam na suíte GitOps.
+
 ## Gatilhos
 
 O workflow é disparado em todo `pull_request` que altere um dos caminhos relacionados aos workflows GitOps, manifests, testes ou tooling:
@@ -110,7 +115,7 @@ O job `test` será executado e:
 Com Python 3, PyYAML, Jinja2, cryptography e Kustomize v5.8.1 no `PATH`:
 
 ```bash
-python3 -B -m unittest discover -s tests -v
+RUNTIME_MODE_TESTS_SKIP=1 python3 -B -m unittest discover -s tests -v
 ```
 
 O mesmo comando é executado pelo CI. A instalação do Kustomize local pode ser feita manualmente ou pelo instalador em [`.github/actions/setup-kustomize/action.yml`](../../.github/actions/setup-kustomize/action.yml).

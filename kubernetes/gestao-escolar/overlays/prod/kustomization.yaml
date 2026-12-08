@@ -14,6 +14,7 @@ images:
 - name: ghcr.io/ifpbesp/apae-gestao-escolar-frontend
   newTag: unpublished
 components:
+- ../../components/network-policy
 - ../../components/gateway-access
 patches:
 - path: forward-headers-config-patch.yaml

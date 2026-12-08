@@ -10,4 +10,5 @@ images:
 - name: ghcr.io/ifpbesp/apae-site-comemorativo
   newTag: unpublished
 components:
+- ../../components/network-policy
 - ../../components/gateway-access

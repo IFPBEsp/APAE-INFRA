@@ -16,3 +16,5 @@ images:
   newTag: dev
 - name: ghcr.io/ifpbesp/apae-geral-backend
   newTag: dev
+components:
+- ../../components/network-policy

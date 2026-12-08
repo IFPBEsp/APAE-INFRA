@@ -199,6 +199,74 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
                     self.assertEqual(service['spec'].get('type', 'ClusterIP'), 'ClusterIP')
                     self.assertIn(port, {entry['port'] for entry in service['spec']['ports']})
 
+    def test_ingress_policies_match_rendered_pods_and_allow_only_expected_peers(self):
+        project = load('argocd/project.yaml')['spec']
+        self.assertIn({'group': 'networking.k8s.io', 'kind': 'NetworkPolicy'},
+                      project['namespaceResourceWhitelist'])
+        gateway = {
+            'namespaceSelector': {'matchLabels': {
+                'kubernetes.io/metadata.name': 'nginx-gateway',
+            }},
+            'podSelector': {'matchLabels': {
+                'app.kubernetes.io/instance': 'ngf',
+                'app.kubernetes.io/managed-by': 'ngf-nginx',
+                'app.kubernetes.io/name': 'apae-gateway-nginx',
+                'gateway.networking.k8s.io/gateway-name': 'apae-gateway',
+            }},
+        }
+        expected = {
+            'apae-geral': {
+                'apae': (3000, [gateway]),
+                'api': (8080, [{'podSelector': {'matchLabels': {'app': 'apae'}}}]),
+                'management-app': (3000, []),
+            },
+            'apae-atendimento': {
+                'atendimento-app': (3000, [gateway]),
+                'atendimento': (8080, [{'podSelector': {'matchLabels': {'app': 'atendimento-app'}}}]),
+            },
+            'gestao-escolar': {
+                'gestao-escolar-frontend': (3000, [gateway]),
+                'gestao-escolar-backend': (8080, [
+                    gateway, {'podSelector': {'matchLabels': {'app': 'gestao-escolar-frontend'}}},
+                ]),
+            },
+            'site-comemorativo': {'site-comemorativo': (3000, [gateway])},
+        }
+        for environment in ('dev', 'prod'):
+            namespace = f'apae-{environment}'
+            for product, targets in expected.items():
+                with self.subTest(product=product, namespace=namespace):
+                    app = load(f'argocd/apps/{environment}/{product}-{environment}.yaml')['spec']
+                    self.assertEqual(app['destination']['namespace'], namespace)
+                    resources = render(app['source']['path'])
+                    deployments = {
+                        item['metadata']['name']: item['spec']['template']['metadata']['labels']
+                        for item in resources if item['kind'] == 'Deployment'
+                        and item['metadata']['namespace'] == namespace
+                    }
+                    policies = [item for item in resources if item['kind'] == 'NetworkPolicy']
+                    self.assertEqual(len(policies), len(targets))
+                    for policy in policies:
+                        self.assertEqual(policy['metadata']['namespace'], namespace)
+                        self.assertEqual(policy['metadata']['annotations']['argocd.argoproj.io/sync-wave'],
+                                         '-1')
+                        spec = policy['spec']
+                        labels = spec['podSelector']['matchLabels']
+                        destination = labels['app']
+                        self.assertEqual([
+                            name for name, pod_labels in deployments.items()
+                            if labels.items() <= pod_labels.items()
+                        ], [destination])
+                        port, peers = targets[destination]
+                        self.assertEqual(spec, {
+                            'podSelector': {'matchLabels': {'app': destination}},
+                            'policyTypes': ['Ingress'],
+                            'ingress': [{'from': peers, 'ports': [{'port': port, 'protocol': 'TCP'}]}]
+                            if peers else [],
+                        })
+                    self.assertEqual({policy['spec']['podSelector']['matchLabels']['app']
+                                      for policy in policies}, set(targets))
+
     def test_bootstrap_applies_projects_before_the_root(self):
         tasks = load('ansible/roles/argocd_bootstrap/tasks/bootstrap.yml')
         bootstrap = next(task for task in tasks if 'loop' in task)['loop']
