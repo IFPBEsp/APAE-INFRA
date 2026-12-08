@@ -184,14 +184,23 @@ combinacao de imagens estar pronta:
 
 Os PRs menores #1092, #483, #491 e #67 sobrepoem parte da troca de ref, mas
 nao substituem os PRs completos de integracao. Os merges da INFRA #133 e #147
-ja estao presentes em `main`, entao a dependencia historica apontada nos
-reviews dos PRs de produto foi satisfeita. Permanecem revisoes humanas abertas:
-o #1097 tambem precisa trocar `NEXT_PUBLIC_API_URL` relativo por `API_URL` nas
-duas rotas de servidor de registro anual; o #488 inclui mudanca no Dockerfile
-de teste MinIO contestada no review; os #496 e #72 incluem alteracoes de lint,
-tipagem, testes e dependencias de aplicacao cuja separacao ainda foi pedida
-em review. Isso nao se resolve alterando o workflow de publicacao e requer
-decisao dos revisores dos produtos.
+ja estao presentes em `main`, atendendo a dependencia apontada nas revisoes.
+Os quatro PRs estao sem conflitos e com sucesso nos checks executados, mas
+ainda registram pedidos de mudanca anteriores aos commits mais recentes:
+
+- Geral #1097 (`dd35064`): as rotas de registro anual agora usam
+  `createBaseApi` e os testes das duas rotas verificam o cliente compartilhado.
+- Atendimento #488 (`f21e0d9`): o Dockerfile de teste do MinIO ficou fora do
+  diff atual do PR.
+- Gestao Escolar #496 (`1b3cef5`): o diff ainda inclui mudancas de lint,
+  tipagem, testes e codigo do aplicativo. A revisao ainda precisa decidir
+  se essas mudancas ficam junto do workflow.
+- Site #72 (`8342bce`): o autor justificou manter lint, tipos e testes para
+  a publicacao passar pelas validacoes obrigatorias. O PR de dependencias
+  [#75](https://github.com/IFPBEsp/apae-site-comemorativo/pull/75) foi integrado.
+
+A verificacao de origem, o acesso ao GHCR e o dispatch dependem das execucoes
+em `main`. O sucesso dos checks de PR nao cobre essas etapas.
 
 ### Environments e credenciais
 
@@ -247,8 +256,9 @@ do pacote, atestacao real, GitHub App, abertura de PR ou implantacao.
 
 Para fechar a #208/#209 ainda e necessario, nesta ordem:
 
-1. Revisar e integrar os quatro PRs de caller; resolver cada `CHANGES_REQUESTED`
-   e garantir que a correcao do Geral use `API_URL` nas chamadas server-side.
+1. Revisar os diffs atuais dos quatro callers e integrar as mudancas aprovadas.
+   Geral, Atendimento e Gestao Escolar ainda precisam chegar de `dev` a `main`
+   pelo fluxo de promocao de cada repositorio. O PR do Site ja tem base `main`.
 2. Confirmar com a equipe administradora o acesso real dos Apps e do
    `GITHUB_TOKEN` da INFRA aos pacotes; se necessario, provisionar a
    leitura de GHCR pelo mecanismo aprovado, sem compartilhar a chave do App de
@@ -258,8 +268,9 @@ Para fechar a #208/#209 ainda e necessario, nesta ordem:
    SBOM e proveniencia; conferir tag `sha-<commit>` e digests. Geral, Atendimento
    e Gestao devem registrar frontend/backend do mesmo commit e run.
 4. Conferir dispatch, verificacao de origem e PR de candidato; revisar os
-   digests do overlay `dev`, fazer merge aprovado, sincronizar manualmente e
-   guardar evidencias funcionais com os digests realmente executados.
+   digests do overlay `dev`, fazer merge aprovado e guardar evidencias
+   funcionais com os digests realmente executados em homologacao. Para o
+   ensaio da #210, comprovar que o Argo CD aplicou a revisao automaticamente.
 5. Executar aprovacao humana e integrar o registro aprovado; pedir a promocao
    explicita, revisar e integrar o PR de `prod`, sincronizar manualmente e
    conferir os mesmos digests. Registrar rollback validado em trabalho futuro.
