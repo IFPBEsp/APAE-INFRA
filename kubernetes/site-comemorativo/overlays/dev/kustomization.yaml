@@ -3,11 +3,11 @@ kind: Kustomization
 namespace: apae-dev
 resources:
 - ../../base
-- networkpolicy-site-comemorativo.yaml
-- httproute.yaml
 replicas:
 - name: site-comemorativo
   count: 0
 images:
 - name: ghcr.io/ifpbesp/apae-site-comemorativo
   newTag: dev
+components:
+- ../../components/network-policy

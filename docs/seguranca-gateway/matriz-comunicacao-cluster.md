@@ -1,10 +1,12 @@
 # Matriz de comunicação do cluster
 
-Esta matriz descreve os fluxos permitidos para os produtos em `apae-dev`.
-Em 01/12/2026, os Deployments de produto estavam em zero réplicas. A
-conectividade com as imagens reais será validada na ativação da #113.
+Esta matriz descreve os fluxos de entrada dos produtos em `apae-dev` e
+`apae-prod`. Os overlays dos dois ambientes reutilizam as oito políticas
+de rede do corte da #169. Os registros datados abaixo vieram de ensaios
+anteriores. O aceite com as imagens reais deve registrar os resultados no
+ambiente definitivo.
 
-## APAE Atendimento (`apae-dev`)
+## APAE Atendimento
 
 | Origem | Destino | Porta | Finalidade | Evidência |
 | --- | --- | --- | --- | --- |
@@ -16,7 +18,7 @@ conectividade com as imagens reais será validada na ativação da #113.
 Em 11/11/2026, o Deployment `atendimento` tinha zero réplicas desejadas.
 Os testes de conectividade do backend no cluster estão pendentes.
 
-## Gestão Escolar (`apae-dev`)
+## Gestão Escolar
 
 | Origem | Destino | Porta | Finalidade | Evidência |
 | --- | --- | --- | --- | --- |
@@ -26,7 +28,7 @@ Os testes de conectividade do backend no cluster estão pendentes.
 | Pod `app=gestao-escolar-backend` | Banco configurado por `DATASOURCE_URL` | A confirmar | Persistência da aplicação | Destino efetivo pendente |
 | Pod `app=gestao-escolar-backend` | MinIO configurado por `MINIO_URL` | A confirmar | Armazenamento de arquivos | Destino efetivo pendente |
 
-## APAE Geral (`apae-dev`)
+## APAE Geral
 
 | Origem | Destino | Porta | Finalidade | Evidência |
 | --- | --- | --- | --- | --- |
@@ -40,7 +42,7 @@ O Service `management-app` declara `3000/TCP`. O Deployment tem zero réplicas
 e referencia `management-app:unpublished`. A política de entrada bloqueia
 acesso de pods até haver um consumidor autorizado.
 
-## Site Comemorativo (`apae-dev`)
+## Site Comemorativo
 
 | Origem | Destino | Porta | Finalidade | Evidência |
 | --- | --- | --- | --- | --- |
@@ -114,8 +116,9 @@ consulta confirmou os Services dos produtos, do Argo CD e do Gateway como
 As políticas dos produtos restringem a entrada. Os fluxos de saída para
 DNS, bancos, storage e integrações deverão ser validados com os destinos
 definitivos antes de restringi-los. Conferir também a entrada dos Services
-de dados no namespace de destino. Ao preparar `apae-prod` para a #169,
-replicar os controles nos overlays aprovados e validar os seletores com
-os rótulos efetivos de produção.
+de dados no namespace de destino. Para o aceite da #169, comparar as
+políticas e os rótulos renderizados em `apae-prod` com os do cluster.
+Repetir os fluxos do [ensaio de entrada](evidencias-networkpolicy.md#ensaio-dos-overlays-de-produção)
+com as imagens reais antes de liberar o tráfego.
 
 [Estudo de comunicação interna](../nginx/04-comunicacao-aplicacoes-e-observabilidade.md#18-comunicação-interna)

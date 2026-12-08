@@ -53,3 +53,34 @@ com os serviços definitivos de dados seguem para a ativação.
 
 O servidor Kubernetes também aceitou em `dry-run` o AppProject, as oito
 NetworkPolicies e as quatro HTTPRoutes renderizadas da revisão.
+
+## Ensaio dos overlays de produção
+
+Em 08/12/2026, um k3s descartável (`v1.36.5+k3s1`) recebeu os Services
+e as oito NetworkPolicies renderizadas dos overlays `prod` com Kustomize
+`v5.8.1`. Os servidores HTTP sintéticos no namespace `apae-prod` usaram
+os rótulos e as portas dos Deployments renderizados. O pod de teste do
+Gateway reproduziu o namespace e os rótulos exigidos pelas políticas.
+Todas as 28 chamadas retornaram HTTP 200 antes de aplicar as políticas.
+
+| Origem e destino | Chamadas | Resultado após aplicar as políticas |
+| --- | --- | --- |
+| Gateway autorizado para os quatro frontends e o backend da Gestão Escolar | 5 | HTTP 200 |
+| Frontends do Geral, Atendimento e Gestão Escolar para seus próprios backends | 3 | HTTP 200 |
+| Pod sem os rótulos autorizados em `apae-prod` para os oito Services | 8 | Bloqueadas |
+| Pod com os rótulos do Gateway em outro namespace para os mesmos cinco destinos públicos | 5 | Bloqueadas |
+| Pod sem os rótulos do Gateway no namespace `nginx-gateway` para o frontend do Geral | 1 | Bloqueada |
+| Pods com os rótulos dos três frontends em outro namespace para os respectivos backends | 3 | Bloqueadas |
+| Gateway para as APIs internas do Geral e do Atendimento e para `management-app` | 3 | Bloqueadas |
+
+O teste GitOps também verifica se cada seletor corresponde somente ao
+Deployment esperado nos manifests de `apae-dev` e `apae-prod`.
+
+```bash
+python3 -m unittest discover -s tests -p 'test_gateway_projects.py' -v
+```
+
+As chamadas do ensaio passaram pelos Services ClusterIP com pods sintéticos.
+O aceite com os digests reais dos produtos, pelo Gateway e pelo HTTPS
+definitivo, segue na janela da #169. Registrar esses resultados antes de
+liberar uma entrada pública ou ativar o rate limit por IP.

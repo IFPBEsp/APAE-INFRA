@@ -23,7 +23,7 @@ replacements:
     targets:
       - select:
           kind: Certificate
-          name: apae-public-tls
+          name: apae-domain-tls
         fieldPaths:
           - spec.dnsNames.0
       - select:

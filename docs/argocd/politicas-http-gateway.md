@@ -12,7 +12,7 @@ continuam responsáveis por autenticação, autorização e limites de negócio.
 | APAE Geral | 50 MiB | 60 s | 5 s / 120 s / 120 s | Anexar arquivos de até 10 MiB e conferir requisição multipart próxima de 50 MiB no Next.js e no Spring. |
 | Gestão Escolar | 1 MiB | 60 s | 5 s / 60 s / 60 s | Conferir chamadas JSON, navegação e a geração de relatórios. O teto mantém o padrão do NGINX enquanto o produto não demanda um corpo maior. |
 | Site Comemorativo | 10 MiB | 60 s | 5 s / 120 s / 120 s | Enviar uma imagem pela API de publicações e conferir o armazenamento. O teto de 10 MiB é inicial e precisa de aceite do produto. |
-| Atendimento | 52 MiB | 60 s | 5 s / 120 s / 120 s | Anexar um arquivo de 50 MiB com metadados e conferir download e relatório. O overlay dev ajusta apenas o teto multipart da requisição Spring para 52 MiB. |
+| Atendimento | 52 MiB | 60 s | 5 s / 120 s / 120 s | Anexar um arquivo de 50 MiB com metadados e conferir download e relatório. Os overlays ajustam o teto multipart da requisição Spring para 52 MiB. |
 
 O tamanho do corpo inclui o envelope multipart, os demais campos e o
 conteúdo de todos os arquivos. No Atendimento, a diferença entre 50 MiB
@@ -57,21 +57,34 @@ valida as regras de admissão Kubernetes da versão em execução.
 
 ## Ativação GitOps
 
-1. Disponibilizar a revisão aprovada na `main` depois de efetivar o
-   [fluxo de sync manual do PR #133](https://github.com/IFPBEsp/APAE-INFRA/pull/133).
-   Reaplicar o bootstrap do Argo CD para atualizar os tipos permitidos do
-   AppProject `apae`. Sincronizar manualmente `apae-root` e verificar que
-   as filhas de produto e `nginx-http-policies-dev` apontam para os
-   overlays aprovados em `apae-dev` e usam sync manual.
-2. Confirmar os CRDs do NGF e o listener HTTPS programado. Revisar o diff
-   de cada produto e sincronizar manualmente NetworkPolicies e ConfigMaps
-   antes dos Deployments. Aguardar o rollout e os endpoints prontos. Em
-   seguida, sincronizar as HTTPRoutes das Applications dos produtos e
-   aguardar `Accepted=True` e `ResolvedRefs=True` nas rotas.
-3. Revisar o diff e sincronizar manualmente `nginx-http-policies-dev` com
-   as rotas já presentes. Confirmar `Accepted=True` e `Programmed=True`
-   em relação ao Gateway nas condições de `status.ancestors` da geração
-   aplicada. Manter prune desativado durante a ativação.
+As duas Applications manuais de produção reutilizam os nomes e caminhos
+adotados no corte da [#169](https://github.com/IFPBEsp/APAE-INFRA/issues/169).
+
+| Ambiente | Application | Caminho | HTTPRoutes |
+| --- | --- | --- | --- |
+| `apae-prod` | `nginx-http-policies-prod` | `kubernetes/infra/nginx-http-policies/production` | `apae-geral`, `gestao-escolar` e `site-comemorativo` |
+| `apae-prod` | `nginx-http-policies-atendimento-prod` | `kubernetes/infra/nginx-http-policies/production/atendimento` | `apae-atendimento` |
+| `apae-dev` | Sem Application de políticas HTTP nesta revisão | `kubernetes/infra/nginx-http-policies` e `kubernetes/infra/nginx-http-policies/atendimento`, disponíveis para adoção | Os overlays `dev` ainda não renderizam as rotas públicas. |
+
+1. Enquanto a raiz operacional acompanhar `deploy/k3s-cutover-169`, manter
+   as duas Applications de produção nessa branch. Na transição coordenada da
+   #169 para a `main`, comparar o diff da raiz e atualizar as mesmas
+   Applications pelo nome no namespace `argocd`. Conferir que cada recurso
+   renderizado continua com um único proprietário. Se a antiga
+   `nginx-http-policies-dev` aparecer no diff, conferir seus recursos em
+   `apae-dev` e tratar a remoção separadamente, com sync seletivo.
+2. Confirmar no AppProject `apae` os tipos de política do NGF e conferir os
+   CRDs e o listener HTTPS. Seguir a ordem de sync manual da
+   [#133](https://github.com/IFPBEsp/APAE-INFRA/pull/133). Sincronizar
+   NetworkPolicies e ConfigMaps antes dos Deployments, aguardar o rollout e
+   verificar os endpoints. Sincronizar as HTTPRoutes nas Applications dos
+   produtos e aguardar `Accepted=True` e `ResolvedRefs=True`.
+3. Revisar o diff e sincronizar as Applications de políticas existentes
+   depois que as rotas correspondentes estiverem presentes em `apae-prod`.
+   Confirmar `Accepted=True` e `Programmed=True` em `status.ancestors`
+   para a geração aplicada. Manter prune desativado durante a ativação.
+   Para adotar as políticas em homologação, registrar uma Application
+   manual somente quando o overlay renderizar suas HTTPRoutes em `apae-dev`.
 4. Na revisão que ativa os headers, incluir o componente abaixo em cada
    overlay que renderiza a rota pública. O componente acrescenta o filtro à
    lista de cada regra e preserva os filtros de origem da #114. O teste do
@@ -86,7 +99,8 @@ valida as regras de admissão Kubernetes da versão em execução.
    ```
 
 5. Após a #114 validar o IP efetivo do data plane, adicionar `rate-limit`
-   aos `resources` da Kustomization de políticas. Observar o efeito da
+   aos `resources` da Kustomization de políticas do ambiente em que as
+   três HTTPRoutes referenciadas estiverem presentes. Observar o efeito da
    proposta inicial de 20 requisições/s, com burst de 40, incluindo usuários
    atrás de um NAT compartilhado. A chave `$binary_remote_addr` usa o
    endereço efetivo da conexão, sem ler diretamente headers de cliente.
@@ -100,46 +114,29 @@ recursos que saíram da revisão.
 
 ### Atendimento e limite multipart
 
-1. Após aprovar a imagem Kubernetes e o overlay `dev-public` conforme o
+1. Após aprovar a imagem Kubernetes e o overlay `prod` conforme o
    [guia de rotas](rotas-produtos.md#habilitar-o-atendimento), sincronizar
    primeiro o ConfigMap e o Deployment do backend. O ConfigMap é aplicado
    na wave `-1`. O valor de `SPRING_SERVLET_MULTIPART_MAXREQUESTSIZE`
    também aparece no template do Deployment, para disparar um rollout
    quando mudar.
 2. Com a quantidade de réplicas aprovada para o teste, aguardar o rollout
-   e confirmar o valor nos novos pods. Para o ensaio em `apae-dev`:
+   e confirmar o valor nos novos pods. Para o aceite em `apae-prod`:
 
    ```bash
-   kubectl -n apae-dev rollout status deployment/atendimento --timeout=3m
-   kubectl -n apae-dev exec deployment/atendimento -- \
+   kubectl -n apae-prod rollout status deployment/atendimento --timeout=3m
+   kubectl -n apae-prod exec deployment/atendimento -- \
      printenv SPRING_SERVLET_MULTIPART_MAXREQUESTSIZE
    ```
 
    Esperar `52MB`. Repetir a conferência nos pods de backend prontos
    quando houver mais de uma réplica.
-3. Depois que a HTTPRoute do Atendimento for aceita, incluir `atendimento`
-   nos `resources` da Kustomization de políticas de homologação e
-   sincronizar manualmente. Confirmar que as políticas foram aceitas e
-   programadas antes de testar um arquivo de 50 MiB com o envelope
-   multipart e uma requisição acima do teto.
-
-### Corte da #169 em produção
-
-Se a [#169](https://github.com/IFPBEsp/APAE-INFRA/issues/169) aprovar
-`apae-prod`, promover as HTTPRoutes para esse namespace e revisar a
-admissão do listener na mesma janela. Usar uma Application manual com
-destino `apae-prod` e source
-`kubernetes/infra/nginx-http-policies/production`. As políticas referenciam
-as HTTPRoutes pelo nome no próprio namespace. Confirmar que os nomes da
-revisão de produção correspondem aos alvos renderizados.
-
-Para o Atendimento, incluir `atendimento` na Kustomization de produção
-após aprovar a imagem e a rota de produção. Carregar o limite de requisição
-incluindo `../../components/multipart-limit` no overlay de produção do
-produto. Aguardar o rollout do backend antes do teste multipart. Incluir
-o componente de headers nos overlays de produto conforme o passo 4.
-Manter a ativação de rate limiting condicionada à origem validada em
-produção, conforme o passo 5.
+3. Depois que a HTTPRoute do Atendimento for aceita, sincronizar
+   `nginx-http-policies-atendimento-prod`. Confirmar que as políticas
+   foram aceitas e programadas antes de testar um arquivo de 50 MiB com
+   o envelope multipart e uma requisição acima do teto. O overlay
+   geral de produção continua responsável apenas pelos outros três
+   produtos.
 
 ## Validação e evidências
 
@@ -172,6 +169,12 @@ Os schemas do NGF aceitaram os 15 recursos de política renderizados para
 homologação e produção. O Kubernetes da VPS aceitou em `dry-run` o
 ConfigMap e o Deployment revisados do Atendimento. O backend estava com
 zero réplicas e o namespace `apae-prod` ainda não estava disponível.
+
+O teste GitOps renderiza os caminhos das duas Applications de produção
+e os overlays de produto. Confere a propriedade única dos sete recursos
+e verifica se cada referência resolve uma HTTPRoute no namespace
+`apae-prod`. As rotas e políticas do corte continuam na revisão
+operacional até a reconciliação da #169.
 
 Antes de concluir a #115, registrar uploads pequenos, próximos do teto e
 acima dele, timeouts de operações representativas e headers observados

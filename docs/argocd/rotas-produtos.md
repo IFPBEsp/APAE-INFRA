@@ -2,22 +2,22 @@
 
 A [#113](https://github.com/IFPBEsp/APAE-INFRA/issues/113) usa o Gateway
 HTTPS da [#112](tls-gateway.md) e os Services das
-[Applications da #92](validacao-applications-overlays.md). O hostname
-temporário é `apae-143-95-170-25.sslip.io`.
+[Applications da #92](validacao-applications-overlays.md). O domínio público é
+`apaeesperanca.org.br`, conforme o [PR #215](https://github.com/IFPBEsp/APAE-INFRA/pull/215).
 
 ## Matriz de roteamento
 
-| Host | Prefixo HTTPS | HTTPRoute em `apae-dev` | Service em `apae-dev` | Path entregue |
+| Host | Prefixo HTTPS | HTTPRoute em `apae-prod` | Service em `apae-prod` | Path entregue |
 | --- | --- | --- | --- | --- |
-| `apae-143-95-170-25.sslip.io` | `/apae-geral`, incluindo `/apae-geral/api/*` | `apae-geral` | `apae:3000` | Integral |
-| `apae-143-95-170-25.sslip.io` | `/gestao-escolar/api` | `gestao-escolar` | `gestao-escolar-backend:8080` | Integral |
-| `apae-143-95-170-25.sslip.io` | `/gestao-escolar` | `gestao-escolar` | `gestao-escolar-frontend:3000` | Integral |
-| `apae-143-95-170-25.sslip.io` | `/site-comemorativo` | `site-comemorativo` | `site-comemorativo:3000` | Integral |
-| `apae-143-95-170-25.sslip.io` | `/atendimento`, incluindo `/atendimento/api/*` | `apae-atendimento` (overlay `dev-public`) | `atendimento-app:3000` | Integral até o Next.js |
+| `apaeesperanca.org.br` | `/apae-geral`, incluindo `/apae-geral/api/*` | `apae-geral` | `apae:3000` | Integral |
+| `apaeesperanca.org.br` | `/gestao-escolar/api` | `gestao-escolar` | `gestao-escolar-backend:8080` | Integral |
+| `apaeesperanca.org.br` | `/gestao-escolar` | `gestao-escolar` | `gestao-escolar-frontend:3000` | Integral |
+| `apaeesperanca.org.br` | `/site-comemorativo` | `site-comemorativo` | `site-comemorativo:3000` | Integral |
+| `apaeesperanca.org.br` | `/atendimento`, incluindo `/atendimento/api/*` | `apae-atendimento` | `atendimento-app:3000` | Integral até o Next.js |
 
 As rotas usam `parentRefs` para `nginx-gateway/apae-gateway`, seção `https`.
 O listener autoriza HTTPRoutes por meio do label de nome do namespace
-`apae-dev`. Os Services estão no namespace das respectivas rotas, portanto
+`apae-prod`. Os Services estão no namespace das respectivas rotas, portanto
 as referências aos backends são locais. O listener HTTP continua com o
 redirect para HTTPS e o desafio ACME da #112.
 
@@ -50,16 +50,14 @@ redirect para HTTPS e o desafio ACME da #112.
 
 1. Revisar o PR e os checks de lint e GitOps. Os testes renderizam os overlays
    das Applications e conferem hostname, listener, regras de prefixo,
-   Services e a disponibilidade da rota do Atendimento somente no overlay
-   `dev-public`.
+   Services e a publicação das quatro rotas somente nos overlays de produção.
 
    ```bash
    PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p 'test_gateway_projects.py' -v
    kubectl kustomize kubernetes/infra/nginx-gateway-tls/production
    for produto in apae-geral gestao-escolar site-comemorativo apae-atendimento; do
-     kubectl kustomize "kubernetes/$produto/overlays/dev"
+     kubectl kustomize "kubernetes/$produto/overlays/prod"
    done
-   kubectl kustomize kubernetes/apae-atendimento/overlays/dev-public
    ```
 
 2. Integrar a revisão aprovada à `main` e aplicar o bootstrap da revisão que
@@ -84,13 +82,15 @@ redirect para HTTPS e o desafio ACME da #112.
    Sincronizar `apae-root` manualmente para registrar as definições das filhas
    e conferir o overlay, namespace e revisão de cada Application.
 4. Disponibilizar os digests aprovados, configurações, segredos e réplicas
-   para a janela de validação. Os overlays versionados declaram zero réplicas.
+   para a janela de validação. Conferir as réplicas na revisão aprovada antes
+   do sync para preservar a capacidade em execução.
    Revisar o diff e sincronizar cada Application manualmente, por produto,
    com prune desativado. Se a janela exigir liberar o hostname somente
    depois de validar os pods, sincronizar NetworkPolicies e ConfigMaps
    antes dos Deployments e sincronizar os Services antes da HTTPRoute.
-   Confirmar o rollout, os valores de ambiente dos
-   backends e os EndpointSlices prontos antes de liberar ou testar a rota.
+   Confirmar o rollout, os valores de ambiente dos backends e os
+   EndpointSlices prontos. Validar os fluxos autorizados e bloqueados
+   enquanto a entrada estiver restrita, antes de liberar o acesso público.
 5. Conferir a entrada do Gateway nas condições de cada HTTPRoute. O comando
    a seguir exige um único parent com o controlador esperado e condições da
    geração atual. `Accepted` e `ResolvedRefs` comprovam o vínculo e a
@@ -98,9 +98,10 @@ redirect para HTTPS e o desafio ACME da #112.
 
    ```bash
    set -o pipefail
-   kubectl -n apae-dev get httproute apae-geral gestao-escolar site-comemorativo -o json |
+   kubectl -n apae-prod get httproute \
+     apae-geral gestao-escolar site-comemorativo apae-atendimento -o json |
      jq -e '
-       .items | length == 3 and all(.[];
+       .items | length == 4 and all(.[];
          .metadata.generation as $generation
          | [.status.parents[]?
             | select(.parentRef.name == "apae-gateway"
@@ -116,17 +117,16 @@ redirect para HTTPS e o desafio ACME da #112.
 
 ### Retirar uma rota
 
-1. Reverter a inclusão da HTTPRoute na revisão aprovada. Para o Atendimento,
-   voltar o path de `apae-atendimento-dev` de `dev-public` para `dev` e
-   sincronizar a raiz manualmente. Confirmar no diff da filha que a HTTPRoute
-   aparece como recurso a remover.
+1. Remover a HTTPRoute da revisão aprovada no overlay de produção do
+   produto. Confirmar no diff da Application que a HTTPRoute aparece como
+   recurso a remover.
 2. Selecionar somente a HTTPRoute na Application filha e executar o sync
    manual com prune. Por exemplo, para o Atendimento:
 
    ```bash
-   argocd app sync apae-atendimento-dev --prune \
+   argocd app sync apae-atendimento-prod --prune \
      --resource gateway.networking.k8s.io:HTTPRoute:apae-atendimento
-   kubectl -n apae-dev get httproute apae-atendimento --ignore-not-found
+   kubectl -n apae-prod get httproute apae-atendimento --ignore-not-found
    ```
 
 3. Confirmar a ausência da rota e que o prefixo deixou de encaminhar ao
@@ -165,13 +165,12 @@ do template dos pods, o que dispara um rollout quando eles mudam. Depois
 do sync, conferir o rollout e os valores públicos no ambiente dos novos pods:
 
 ```bash
-kubectl -n apae-dev rollout status deployment/gestao-escolar-backend --timeout=3m
-kubectl -n apae-dev exec deployment/gestao-escolar-backend -- \
+kubectl -n apae-prod rollout status deployment/gestao-escolar-backend --timeout=3m
+kubectl -n apae-prod exec deployment/gestao-escolar-backend -- \
   printenv SERVER_FORWARD_HEADERS_STRATEGY
 
-# Na janela de ativação do overlay dev-public do Atendimento:
-kubectl -n apae-dev rollout status deployment/atendimento --timeout=3m
-kubectl -n apae-dev exec deployment/atendimento -- \
+kubectl -n apae-prod rollout status deployment/atendimento --timeout=3m
+kubectl -n apae-prod exec deployment/atendimento -- \
   printenv FRONT_END_URL JWT_COOKIE_SECURE
 ```
 
@@ -182,14 +181,14 @@ confirmar os valores efetivos antes de liberar o tráfego.
 
 ### Namespace do corte definitivo
 
-O alvo proposto para o corte da [#169](https://github.com/IFPBEsp/APAE-INFRA/issues/169)
-é `apae-prod`, namespace das Applications de produção do #133. A #169
-deve confirmar essa escolha no plano aprovado. Nesta revisão, o listener
-HTTPS aceita rotas de `apae-dev`, e `dev-public` habilita Atendimento
-apenas nesse ambiente. Para o corte em `apae-prod`, revisar juntos a
-admissão do namespace no listener, as HTTPRoutes e os Services locais dos
-overlays de produção e as políticas aplicáveis ao mesmo namespace. Manter
-um único conjunto de rotas para cada par hostname e prefixo no corte.
+O listener HTTPS aceita as HTTPRoutes de `apae-prod`, o namespace das
+Applications de produção usado no corte da
+[#169](https://github.com/IFPBEsp/APAE-INFRA/issues/169). Os overlays de
+produção referenciam os componentes de roteamento e as oito NetworkPolicies
+do corte, compartilhadas com homologação. Conferir o listener,
+as HTTPRoutes, os Services locais e as políticas do mesmo namespace na
+revisão a sincronizar. Manter um único conjunto de rotas para cada par
+hostname e prefixo.
 
 ### Condições para ativar a entrada pública e o rate limit por IP
 
@@ -214,6 +213,7 @@ restrito para o aceite e registrar as evidências por produto.
 
 Consultar as
 [evidências de origem no Gateway](../seguranca-gateway/evidencias-origem-gateway.md#aceite-com-os-produtos)
+e o [ensaio das NetworkPolicies de produção](../seguranca-gateway/evidencias-networkpolicy.md#ensaio-dos-overlays-de-produção)
 para preparar o aceite com os produtos.
 
 ## Validação funcional e evidências
@@ -229,7 +229,7 @@ ambiente de validação. Conferir a admissão das políticas, os headers e o
 comportamento com imagens reais. Testar arquivos pequenos, próximos do
 teto e acima dele e registrar o resultado de upload e download, incluindo
 os casos esperados de `413`. Para o Atendimento, validar o teto multipart e
-o rollout do backend na mesma janela de ativação de `dev-public`.
+o rollout do backend na mesma janela de sincronização do Atendimento.
 
 | Produto | Navegação, redirects e assets | API e autenticação |
 | --- | --- | --- |
@@ -243,7 +243,7 @@ as requisições abaixo. Para conferir os redirects da aplicação, inspecionar
 cada `Location` e verificar hostname, HTTPS, prefixo e query string.
 
 ```bash
-HOSTNAME_APAE=apae-143-95-170-25.sslip.io
+HOSTNAME_APAE=apaeesperanca.org.br
 curl -sS -D - -o /dev/null "http://$HOSTNAME_APAE/apae-geral?origem=teste&pagina=2"
 curl -sS -D - -o /dev/null "https://$HOSTNAME_APAE/apae-geral?origem=teste&pagina=2"
 curl -sS -D - -o /dev/null "https://$HOSTNAME_APAE/gestao-escolar/api/turmas"
@@ -292,8 +292,8 @@ pela falta de rota.
 
 ### Estado da validação
 
-Em 30/11/2026, antes da sincronização desta revisão, o hostname público
-respondeu com `302` de HTTP para HTTPS, preservando
+No ensaio de 30/11/2026, o hostname temporário
+`apae-143-95-170-25.sslip.io` respondeu com `302` de HTTP para HTTPS, preservando
 `/apae-geral?origem=teste&pagina=2`. Os GETs HTTPS abaixo apresentaram o
 estado de referência da entrada.
 
@@ -305,8 +305,8 @@ estado de referência da entrada.
 | `/atendimento` e `/api` | `404` |
 
 A requisição HEAD do Postman para `/apae-geral/auth/login` também retornou
-`404` (saída 1). Esses resultados registram a resposta pública anterior
-à publicação e deixam o aceite dos produtos em aberto.
+`404` (saída 1). Esses resultados registram a resposta do hostname
+temporário antes da publicação.
 
 | Produto | Evidência local | Aceite em execução |
 | --- | --- | --- |
@@ -343,9 +343,8 @@ leitura das variáveis nos containers segue para a janela de ativação.
    precisa excluir esses caminhos e a documentação interna do rewrite.
    O overlay verifica o frontend em `/atendimento/login`. As sondas do
    Spring continuam usando diretamente sua porta interna.
-3. Após o aceite do produto, revisar a alteração de `spec.source.path` da
-   Application `apae-atendimento-dev` para
-   `kubernetes/apae-atendimento/overlays/dev-public` pelo Git. Sincronizar
+3. Após o aceite do produto, revisar a Application `apae-atendimento-prod`
+   com o overlay `kubernetes/apae-atendimento/overlays/prod`. Sincronizar
    ConfigMap e Deployments na ordem descrita acima e confirmar os valores
    nos pods. Sincronizar a rota, conferir `Accepted` e `ResolvedRefs` e
    então sincronizar as políticas de upload do #182. Repetir a matriz em
@@ -362,8 +361,8 @@ leitura das variáveis nos containers segue para a janela de ativação.
    mais específicas somente para divisões intencionais. Confirmar o path
    esperado pelo backend. Quando precisar de rewrite, registrar o path de
    entrada, o path de saída e a evidência com a imagem real.
-3. Declarar a HTTPRoute no overlay correspondente e referenciá-la em
-   `resources`. Reusar o hostname do listener, o `parentRef` para `https`
+3. Declarar a HTTPRoute no componente do produto e incluí-lo no overlay
+   de produção. Reusar o hostname do listener, o `parentRef` para `https`
    e o Service local. Se mudar o hostname da #112, atualizar os
    `spec.hostnames` dos overlays na mesma revisão. Para outro namespace,
    revisar a autorização do listener antes da sincronização.

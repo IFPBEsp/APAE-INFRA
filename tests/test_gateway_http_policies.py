@@ -18,14 +18,71 @@ def render(path):
 
 
 class GatewayHTTPPoliciesTest(unittest.TestCase):
-    def test_manual_application_targets_only_apae_dev(self):
-        app = yaml.safe_load(
-            (ROOT / 'argocd/apps/policies/nginx-http-policies-dev.yaml').read_text()
-        )['spec']
-        self.assertEqual(app['project'], 'apae')
-        self.assertEqual(app['destination']['namespace'], 'apae-dev')
-        self.assertFalse(app.get('syncPolicy', {}).get('automated'))
-        self.assertEqual(ROOT / app['source']['path'], POLICIES)
+    def test_discovered_applications_have_unique_policies_with_local_routes(self):
+        expected = {
+            'nginx-http-policies-prod': (
+                'production', {'apae-geral', 'gestao-escolar', 'site-comemorativo'},
+            ),
+            'nginx-http-policies-atendimento-prod': ('production/atendimento', {'apae-atendimento'}),
+        }
+        apps = [yaml.safe_load(path.read_text())
+                for path in (ROOT / 'argocd/apps').glob('*/*.yaml')]
+        routes = set()
+        owners = set()
+        attachments = set()
+        discovered = set()
+        for app in apps:
+            spec = app['spec']
+            path = spec.get('source', {}).get('path', '')
+            if spec['project'] == 'apae' and path.startswith('kubernetes/') and '/overlays/' in path:
+                for resource in render(ROOT / path):
+                    if resource['kind'] == 'HTTPRoute':
+                        key = (resource['metadata']['namespace'], resource['metadata']['name'])
+                        self.assertEqual(key[0], app['spec']['destination']['namespace'])
+                        self.assertNotIn(key, routes)
+                        routes.add(key)
+
+        for app in apps:
+            spec = app['spec']
+            path = ROOT / spec.get('source', {}).get('path', '')
+            if not path.is_relative_to(POLICIES):
+                continue
+            name = app['metadata']['name']
+            with self.subTest(application=name):
+                self.assertNotIn(name, discovered)
+                discovered.add(name)
+                overlay, expected_targets = expected[name]
+                self.assertEqual(path, POLICIES / overlay)
+                self.assertEqual(app['metadata']['namespace'], 'argocd')
+                self.assertEqual(spec['project'], 'apae')
+                self.assertEqual(spec['source']['targetRevision'], 'main')
+                self.assertEqual(spec['destination']['namespace'], 'apae-prod')
+                self.assertFalse(spec.get('syncPolicy', {}).get('automated'))
+                targets = set()
+                for policy in render(path):
+                    namespace = policy['metadata']['namespace']
+                    kind = policy['kind']
+                    self.assertEqual(namespace, spec['destination']['namespace'])
+                    resource_key = (policy['apiVersion'], kind, namespace, policy['metadata']['name'])
+                    self.assertNotIn(resource_key, owners)
+                    owners.add(resource_key)
+                    refs = (policy['spec']['targetRefs'] if kind == 'ProxySettingsPolicy'
+                            else [policy['spec']['targetRef']])
+                    for ref in refs:
+                        target = ref['name']
+                        self.assertNotIn('namespace', ref)
+                        self.assertIn((namespace, target), routes)
+                        self.assertNotIn((kind, namespace, target), attachments)
+                        attachments.add((kind, namespace, target))
+                        targets.add(target)
+                self.assertEqual(targets, expected_targets)
+        self.assertEqual(discovered, set(expected))
+        self.assertEqual(attachments, {
+            (kind, namespace, target)
+            for namespace, target in routes
+            for kind in ('ClientSettingsPolicy', 'ProxySettingsPolicy')
+        })
+        self.assertEqual(len(owners), 7)
 
     def test_product_limits_and_timeouts(self):
         expected = {
@@ -64,7 +121,7 @@ class GatewayHTTPPoliciesTest(unittest.TestCase):
             self.assertEqual(timeouts, {name: values[1] for name, values in targets.items()})
 
     def test_atendimento_multipart_config_triggers_backend_rollout(self):
-        for overlay in ('dev', 'dev-public'):
+        for overlay in ('dev', 'prod'):
             with self.subTest(overlay=overlay):
                 resources = {(item['kind'], item['metadata']['name']): item
                              for item in render(ROOT / 'kubernetes/apae-atendimento/overlays' / overlay)}
@@ -100,10 +157,10 @@ class GatewayHTTPPoliciesTest(unittest.TestCase):
             ]},
         }
         routes = {
-            'apae-geral/overlays/dev': 'apae-geral',
-            'gestao-escolar/overlays/dev': 'gestao-escolar',
-            'site-comemorativo/overlays/dev': 'site-comemorativo',
-            'apae-atendimento/overlays/dev-public': 'apae-atendimento',
+            'apae-geral/overlays/prod': 'apae-geral',
+            'gestao-escolar/overlays/prod': 'gestao-escolar',
+            'site-comemorativo/overlays/prod': 'site-comemorativo',
+            'apae-atendimento/overlays/prod': 'apae-atendimento',
         }
         with tempfile.TemporaryDirectory() as directory:
             checkout = Path(directory) / 'kubernetes'

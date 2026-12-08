@@ -3,10 +3,6 @@ kind: Kustomization
 namespace: apae-dev
 resources:
 - ../../base
-- networkpolicy-atendimento.yaml
-- networkpolicy-atendimento-app.yaml
-components:
-- ../../components/multipart-limit
 replicas:
 - name: atendimento
   count: 0
@@ -17,3 +13,6 @@ images:
   newTag: dev
 - name: ghcr.io/ifpbesp/apae-atendimento-frontend
   newTag: dev
+components:
+- ../../components/multipart-limit
+- ../../components/network-policy
