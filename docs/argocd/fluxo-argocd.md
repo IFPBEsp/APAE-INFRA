@@ -255,6 +255,16 @@ As quatro filhas de homologação já leem a `main`. A promoção da #210 para
 
 ### Preparar e comprovar o rollout
 
+Em 8 de dezembro de 2026, um ensaio isolado com k3s v1.31.5+k3s1 e o
+controlador Argo CD v3.5.5 verificou as quatro políticas com overlays e
+imagens NGINX de teste. Para cada aplicação, o Argo CD aplicou automaticamente
+a revisão inicial (`15ecd16`), a atualização (`e01f7b4`) e o revert
+(`c960214`). As 12 sincronizações concluíram com sucesso, as aplicações
+ficaram `Synced` e `Healthy` em todas as fases e os `imageID` dos pods
+confirmaram o retorno ao digest inicial. A raiz recebeu um sync inicial para
+adotar as filhas. O ensaio com as imagens reais dos produtos, as verificações
+funcionais e a adoção em produção seguem os passos abaixo.
+
 - Os overlays `dev` começam com zero réplicas. Um teste nessas condições
   demonstra reconciliação de manifests, sem evidência de rollout. Os sete
   Deployments com imagem prevista no fluxo pedem, juntos, 1.280 MiB de memória
