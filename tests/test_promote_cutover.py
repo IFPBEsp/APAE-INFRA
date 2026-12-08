@@ -24,6 +24,14 @@ PRODUCTS = {
 }
 
 
+MIGRATION_DIRS = {
+    "apae-geral": "apps/api/src/main/resources/db/migration",
+    "apae-atendimento": "backend/atendimento/src/main/resources/db/migration",
+    "apae-gestao-escolar": "api/src/main/resources/db/migration",
+    "site-comemorativo": "prisma/migrations",
+}
+
+
 def image_for(application, component):
     if component is None:
         return "ghcr.io/ifpbesp/apae-site-comemorativo"
@@ -45,10 +53,13 @@ class PromoteCutoverTest(unittest.TestCase):
         self.bin = self.root / "bin"
         self.bin.mkdir()
         gh = self.bin / "gh"
-        gh.write_text('#!/bin/sh\nprintf "%s\\n" "$MAIN_HEAD"\n')
+        gh.write_text('#!/bin/sh\ncase "$*" in\n  *git/trees/*) cat "$TREE_FILE" ;;\n'
+                      '  *) printf "%s\\n" "$MAIN_HEAD" ;;\nesac\n')
         gh.chmod(0o755)
 
-    def fixture(self, application, local_patch=True):
+    def fixture(self, application, local_patch=True, pull_policy="Never", pull="pod",
+                migrations=("V1__init.sql",), confirmed=("V1__init.sql",)):
+        """Monta a branch do corte; ``pull`` e pod, sa, sa-empty, empty ou none."""
         repository, directory, components = PRODUCTS[application]
         seed = self.root / "seed"
         base = seed / "kubernetes" / directory / "base"
@@ -56,12 +67,25 @@ class PromoteCutoverTest(unittest.TestCase):
         containers = [{"name": component or "site", "image": image_for(application, component) + ":latest"}
                       for component in components]
         containers.append({"name": "sidecar", "image": "ghcr.io/other/service:1.0"})
+        pod = {"containers": containers}
+        resources = ["deployment.yaml"]
+        if pull == "pod":
+            pod["imagePullSecrets"] = [{"name": "ghcr-pull"}]
+        elif pull == "empty":
+            pod["imagePullSecrets"] = []
+        elif pull in ("sa", "sa-empty"):
+            pod["serviceAccountName"] = "app"
+            account = {"apiVersion": "v1", "kind": "ServiceAccount", "metadata": {"name": "app"}}
+            if pull == "sa":
+                account["imagePullSecrets"] = [{"name": "ghcr-pull"}]
+            (base / "serviceaccount.yaml").write_text(yaml.safe_dump(account))
+            resources.append("serviceaccount.yaml")
         (base / "deployment.yaml").write_text(yaml.safe_dump({
             "apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": "app"},
             "spec": {"selector": {"matchLabels": {"app": "app"}}, "template": {
-                "metadata": {"labels": {"app": "app"}}, "spec": {"containers": containers}}},
+                "metadata": {"labels": {"app": "app"}}, "spec": pod}},
         }))
-        (base / "kustomization.yaml").write_text("resources:\n- deployment.yaml\n")
+        (base / "kustomization.yaml").write_text(yaml.safe_dump({"resources": resources}))
         prod = base.parent / "overlays/prod"
         prod.mkdir(parents=True)
         (prod / "kustomization.yaml").write_text("resources:\n- ../../base\n")
@@ -77,8 +101,12 @@ class PromoteCutoverTest(unittest.TestCase):
             (cutover / "local-images.yaml").write_text(yaml.safe_dump({
                 "apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": "app"},
                 "spec": {"template": {"spec": {"containers": [
-                    {"name": component or "site", "imagePullPolicy": "Never"} for component in components]}}},
+                    {"name": component or "site", "imagePullPolicy": pull_policy} for component in components]}}},
             }))
+        if confirmed is not None:
+            (cutover / "migrations-confirmed.txt").write_text(
+                "# migrations aplicadas e conferidas em producao\n" + "".join(f"{m}\n" for m in confirmed))
+        self.write_tree(application, migrations)
         self.overlay = cutover / "kustomization.yaml"
         self.overlay.write_text(yaml.safe_dump(kustomization, sort_keys=False))
         git(seed, "init", "--quiet", "-b", BRANCH)
@@ -92,6 +120,20 @@ class PromoteCutoverTest(unittest.TestCase):
         self.repository = repository
         self.application = application
 
+    def write_tree(self, application, migrations):
+        directory = MIGRATION_DIRS[application]
+        tree = [{"path": "README.md", "type": "blob"}, {"path": directory, "type": "tree"}]
+        for name in migrations:
+            if application == "site-comemorativo":
+                tree.append({"path": f"{directory}/{name}", "type": "tree"})
+                tree.append({"path": f"{directory}/{name}/migration.sql", "type": "blob"})
+            else:
+                tree.append({"path": f"{directory}/{name}", "type": "blob"})
+        if application == "site-comemorativo":
+            tree.append({"path": f"{directory}/migration_lock.toml", "type": "blob"})
+        self.tree_file = self.root / "tree.json"
+        self.tree_file.write_text(json.dumps({"truncated": False, "tree": tree}))
+
     def run_script(self, main_head=COMMIT, **overrides):
         env = {**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}",
                "APPLICATION": self.application, "TARGETS_JSON": json.dumps(self.targets),
@@ -99,7 +141,8 @@ class PromoteCutoverTest(unittest.TestCase):
                "PRODUCTION_BRANCH": BRANCH, "COMMIT_AUTHOR_NAME": "updater[bot]",
                "COMMIT_AUTHOR_EMAIL": "1+updater[bot]@users.noreply.github.com",
                "VERIFICATION_RUN": "https://github.com/IFPBEsp/APAE-INFRA/actions/runs/1",
-               "GITHUB_OUTPUT": str(self.root / "output"), "MAIN_HEAD": main_head, **overrides}
+               "GITHUB_OUTPUT": str(self.root / "output"), "MAIN_HEAD": main_head,
+               "TREE_FILE": str(self.tree_file), **overrides}
         return subprocess.run([sys.executable, str(SCRIPT)], cwd=self.work, env=env,
                               text=True, capture_output=True)
 
@@ -139,7 +182,8 @@ class PromoteCutoverTest(unittest.TestCase):
                 self.assertIn("commit=", (self.root / "output").read_text())
 
     def tearDown_fixture(self):
-        for path in (self.root / "seed", self.remote, self.work, self.root / "check", self.root / "output"):
+        for path in (self.root / "seed", self.remote, self.work, self.root / "check", self.root / "output",
+                     self.root / "tree.json"):
             if path.is_dir():
                 subprocess.run(["rm", "-rf", str(path)], check=True)
             elif path.exists():
@@ -162,6 +206,74 @@ class PromoteCutoverTest(unittest.TestCase):
         self.assertIn("imagePullPolicy Never", result.stderr)
         self.assertEqual(self.remote_head(), before)
         self.assertEqual(git(self.work, "status", "--porcelain"), "")
+
+    def test_local_image_patch_with_if_not_present_is_accepted(self):
+        for policy in ("IfNotPresent", "Always"):
+            with self.subTest(policy=policy):
+                self.fixture("site-comemorativo", local_patch=True, pull_policy=policy)
+                before = self.remote_head()
+                result = self.run_script()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotEqual(self.remote_head(), before)
+                self.assertIn("changed=true", (self.root / "output").read_text())
+                self.tearDown_fixture()
+
+    def test_missing_pull_configuration_blocks_promotion(self):
+        for pull in ("none", "empty", "sa-empty"):
+            with self.subTest(pull=pull):
+                self.fixture("site-comemorativo", local_patch=False, pull=pull)
+                before = self.remote_head()
+                result = self.run_script()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("imagePullSecrets ghcr-pull", result.stderr)
+                self.assertEqual(self.remote_head(), before)
+                self.assertEqual(git(self.work, "status", "--porcelain"), "")
+                self.tearDown_fixture()
+
+    def test_pull_secret_on_service_account_is_accepted(self):
+        self.fixture("apae-atendimento", local_patch=True, pull_policy="IfNotPresent", pull="sa")
+        before = self.remote_head()
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(self.remote_head(), before)
+
+    def test_unconfirmed_migration_holds_promotion(self):
+        cases = (
+            ("apae-geral", ("V1__init.sql", "V2__nova.sql"), ("V1__init.sql",), "V2__nova.sql"),
+            ("site-comemorativo", ("20260123002033_init", "20261201000000_nova"),
+             ("20260123002033_init",), "20261201000000_nova"),
+            ("apae-gestao-escolar", ("V1__init.sql",), None, "V1__init.sql"),
+        )
+        for application, migrations, confirmed, pending in cases:
+            with self.subTest(application=application):
+                self.fixture(application, local_patch=False, migrations=migrations, confirmed=confirmed)
+                before = self.remote_head()
+                result = self.run_script()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("Promocao retida", result.stdout)
+                self.assertIn(pending, result.stdout)
+                self.assertEqual(self.remote_head(), before)
+                output = (self.root / "output").read_text()
+                self.assertIn("held=true", output)
+                self.assertIn("changed=false", output)
+                self.tearDown_fixture()
+
+    def test_confirmed_migration_releases_promotion(self):
+        self.fixture("site-comemorativo", local_patch=False,
+                     migrations=("20260123002033_init",), confirmed=("20260123002033_init",))
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("held=false", (self.root / "output").read_text())
+        self.assertIn("changed=true", (self.root / "output").read_text())
+
+    def test_missing_migration_directory_fails_closed(self):
+        self.fixture("apae-geral", local_patch=False)
+        self.tree_file.write_text(json.dumps({"truncated": False, "tree": [{"path": "README.md", "type": "blob"}]}))
+        before = self.remote_head()
+        result = self.run_script()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Diretorio de migrations ausente", result.stderr)
+        self.assertEqual(self.remote_head(), before)
 
     def test_stale_source_commit_does_not_touch_production(self):
         self.fixture("site-comemorativo", local_patch=False)
@@ -247,6 +359,18 @@ class WorkflowProductionStepsTest(unittest.TestCase):
                 names = [step["name"] for step in steps]
                 promote = names.index("Promote verified digests to production")
                 checkout = names.index("Checkout production manifests")
+                gate = names.index("Check production promotion switch")
+                self.assertLess(gate, checkout)
+                gate_step = steps[gate]
+                self.assertEqual(gate_step["id"], "production-gate")
+                self.assertEqual(gate_step["env"]["ENABLED_APPLICATIONS"],
+                                 "${{ vars.PRODUCTION_PROMOTION_APPLICATIONS }}")
+                for index in (checkout, promote):
+                    self.assertEqual(steps[index]["if"], "steps.production-gate.outputs.enabled == 'true'")
+                for later in steps[gate + 1:]:
+                    if later["name"] not in ("Checkout production manifests",
+                                             "Promote verified digests to production"):
+                        self.assertNotIn("production-gate", str(later.get("if", "")))
                 for verifier in verifiers:
                     self.assertLess(names.index(verifier), checkout)
                 self.assertLess(checkout, promote)
@@ -263,6 +387,36 @@ class WorkflowProductionStepsTest(unittest.TestCase):
                 self.assertIn("::add-mask::", step["run"])
                 self.assertNotIn("--force", step["run"])
                 self.assertNotIn("git push", step["run"])
+
+    def test_production_switch_is_off_by_default_and_per_product(self):
+        step = next(step for step in WORKFLOW["jobs"]["update-image"]["steps"]
+                    if step["name"] == "Check production promotion switch")
+        script = self.render_gate(step["run"])
+        for enabled, application, expected in (
+            ("", "site-comemorativo", "enabled=false"),
+            ("site-comemorativo", "site-comemorativo", "enabled=true"),
+            (" site-comemorativo , apae-atendimento", "apae-atendimento", "enabled=true"),
+            ("site-comemorativo", "apae-geral", "enabled=false"),
+        ):
+            with self.subTest(enabled=enabled, application=application):
+                result = script(enabled, application)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.output, expected)
+        result = script("site-comemorativo,apae-outro", "site-comemorativo")
+        self.assertNotEqual(result.returncode, 0)
+
+    @staticmethod
+    def render_gate(run):
+        def execute(enabled, application):
+            with tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / "output"
+                output.touch()
+                env = {**os.environ, "ENABLED_APPLICATIONS": enabled, "APPLICATION": application,
+                       "GITHUB_OUTPUT": str(output)}
+                result = subprocess.run(["bash", "-c", run], env=env, text=True, capture_output=True)
+                result.output = output.read_text().strip()
+                return result
+        return execute
 
     def test_release_targets_include_frontend_and_backend_together(self):
         step = next(step for step in WORKFLOW["jobs"]["update-release"]["steps"]
@@ -292,7 +446,7 @@ class WorkflowProductionStepsTest(unittest.TestCase):
 class RealCutoverOverlayTest(unittest.TestCase):
     """Executa a edicao nos overlays reais do corte, sem publicar nada."""
 
-    def test_real_overlays_block_until_local_patch_is_removed_and_render_without_it(self):
+    def test_real_overlays_require_if_not_present_and_ghcr_pull_secret(self):
         sys.path.insert(0, str(ROOT / "scripts/ci"))
         try:
             import promote_cutover
@@ -315,15 +469,35 @@ class RealCutoverOverlayTest(unittest.TestCase):
                             promote_cutover.apply(application, targets)
                         self.assertIn("imagePullPolicy Never", str(raised.exception))
                         self.assertEqual((overlay / "kustomization.yaml").read_bytes(), original)
-                        # Simula a remocao do patch, que pertence a frente k3s/GitOps.
+                        # Simula o PR de cada produto: o patch fica, Never vira IfNotPresent.
+                        for patch in overlay.glob("*.yaml"):
+                            text = patch.read_text()
+                            if "imagePullPolicy: Never" in text:
+                                patch.write_text(text.replace("imagePullPolicy: Never",
+                                                              "imagePullPolicy: IfNotPresent"))
                         data = yaml.safe_load(original)
-                        data.pop("patches", None)
-                        (overlay / "kustomization.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
+                        if "ghcr-pull.yaml" not in str(data.get("patches")):
+                            # Sem a config de pull (PR #229), a promocao continua bloqueada.
+                            with self.assertRaises(SystemExit) as raised:
+                                promote_cutover.apply(application, targets)
+                            self.assertIn("imagePullSecrets ghcr-pull", str(raised.exception))
+                            self.assertEqual((overlay / "kustomization.yaml").read_bytes(), original)
+                            # Simula o PR #229: imagePullSecrets nos mesmos Deployments do patch local.
+                            deployments = yaml.safe_load_all((overlay / "local-images.yaml").read_text())
+                            (overlay / "ghcr-pull.yaml").write_text(yaml.safe_dump_all([
+                                {"apiVersion": "apps/v1", "kind": "Deployment",
+                                 "metadata": {"name": item["metadata"]["name"]},
+                                 "spec": {"template": {"spec": {"imagePullSecrets": [{"name": "ghcr-pull"}]}}}}
+                                for item in deployments if item]))
+                            data["patches"].append({"path": "ghcr-pull.yaml"})
+                            (overlay / "kustomization.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
                         promote_cutover.apply(application, targets)
                         rendered = subprocess.check_output(["kustomize", "build", str(overlay)], text=True)
                         for image, digest in targets.items():
                             self.assertIn(f"{image}@{digest}", rendered)
                         self.assertNotIn("apae-local", rendered)
+                        self.assertNotIn("imagePullPolicy: Never", rendered)
+                        self.assertIn("imagePullPolicy: IfNotPresent", rendered)
             finally:
                 os.chdir(cwd)
 
