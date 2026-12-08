@@ -18,10 +18,12 @@
       }}
   loop:
     - namespaces.yaml
+    - postgresql-bootstrap.yaml
     - project.yaml
     - project-infra.yaml
     - project-gateway.yaml
     - project-cert-manager.yaml
+    - project-postgresql.yaml
     - project-sealed-secrets.yaml
     - project-minio.yaml
     - infra/local-path-retain.yaml

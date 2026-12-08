@@ -1,0 +1,176 @@
+---
+- name: Validate backup sources and explicit timer options
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['architecture'] == 'x86_64'
+      - backup_node | length > 0
+      - backup_identity | length > 0
+      - backup_postgres.namespace | default('') | length > 0
+      - backup_postgres.target | default('') | length > 0
+      - backup_postgres.container | default('') | length > 0
+      - backup_postgres.user | default('') | length > 0
+      - backup_postgres.image | default('') | length > 0
+      - backup_postgres.databases | default([]) is sequence
+      - backup_postgres.databases | default([]) is not string
+      - backup_postgres.databases | default([]) | length > 0
+      - backup_postgres.databases | unique | length == backup_postgres.databases | length
+      - backup_postgres.databases | intersect(['postgres', 'template0', 'template1']) | length == 0
+      - backup_minio.namespace | default('') | length > 0
+      - backup_minio.pvc | default('') | length > 0
+      - backup_minio.target | default('') | length > 0
+      - backup_minio.container | default('') | length > 0
+      - backup_minio.image | default('') | length > 0
+      - backup_min_staging_free_bytes | int > 0
+      - >-
+        backup_staging_mount | length == 0 or
+        (backup_staging_mount is match('^/[^ ]+$') and backup_staging_mount != backup_state_dir)
+      - backup_pause_writers | length == 0 or backup_pause_argo_apps | length > 0
+      - not backup_enable_maintenance or backup_enable_timer
+    fail_msg: Configure the actual k3s node, PostgreSQL and MinIO sources before installing backup.
+
+- name: Prepare private backup directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    - /etc/apae-backup
+    - "{{ backup_state_dir }}"
+
+- name: Ensure backup dependencies are available
+  vars:
+    backup_required_packages:
+      - bzip2
+      - ca-certificates
+      - python3
+      - tar
+      - util-linux
+  block:
+    - name: Read installed backup dependencies
+      ansible.builtin.package_facts:
+        manager: apt
+
+    - name: Install missing backup dependencies
+      ansible.builtin.apt:
+        name: "{{ backup_missing_packages }}"
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      vars:
+        backup_missing_packages: "{{ backup_required_packages | difference(ansible_facts.packages.keys() | list) }}"
+      when: backup_missing_packages | length > 0
+
+- name: Download the pinned restic archive
+  ansible.builtin.get_url:
+    url: >-
+      https://github.com/restic/restic/releases/download/v{{ backup_restic_version
+      }}/restic_{{ backup_restic_version }}_linux_amd64.bz2
+    checksum: "sha256:{{ backup_restic_checksum }}"
+    dest: "{{ backup_state_dir }}/restic_{{ backup_restic_version }}.bz2"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Extract the verified restic package
+  ansible.builtin.command:
+    argv:
+      - bzip2
+      - --keep
+      - --decompress
+      - "{{ backup_state_dir }}/restic_{{ backup_restic_version }}.bz2"
+    creates: "{{ backup_state_dir }}/restic_{{ backup_restic_version }}"
+
+- name: Install restic and the backup runner
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    remote_src: "{{ item.remote_src }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - src: "{{ backup_state_dir }}/restic_{{ backup_restic_version }}"
+      dest: "{{ backup_restic_bin }}"
+      remote_src: true
+    - src: apae-backup.py
+      dest: /usr/local/sbin/apae-backup
+      remote_src: false
+
+- name: Install backup configuration
+  ansible.builtin.template:
+    src: config.json.j2
+    dest: /etc/apae-backup/config.json
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Inspect operator-provided environment and hooks
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: false
+  loop: >-
+    {{ [backup_environment_file] +
+       ([backup_quiesce_hook, backup_resume_hook] if backup_pause_writers | length == 0 else []) }}
+  register: backup_operator_files
+  when: backup_enable_timer
+
+- name: Require secure credentials and executable hooks before enabling the timer
+  ansible.builtin.assert:
+    that:
+      - backup_operator_files.results[0].stat.isreg | default(false)
+      - backup_operator_files.results[0].stat.uid == 0
+      - backup_operator_files.results[0].stat.mode == '0600'
+  when: backup_enable_timer
+
+- name: Require secure executable operator hooks when managed pause is disabled
+  ansible.builtin.assert:
+    that:
+      - item.stat.isreg | default(false)
+      - item.stat.uid == 0
+      - item.stat.mode in ['0700', '0750', '0755']
+  loop: "{{ backup_operator_files.results[1:] | default([]) }}"
+  when:
+    - backup_enable_timer
+    - backup_pause_writers | length == 0
+
+- name: Install systemd service units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - apae-backup.service
+    - apae-backup-maintenance.service
+    - apae-backup-recover.service
+    - apae-backup-notify@.service
+
+- name: Install systemd timer units
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - apae-backup.timer
+    - apae-backup-maintenance.timer
+
+- name: Configure timer and boot recovery activation
+  ansible.builtin.systemd_service:
+    name: "{{ item.unit }}"
+    daemon_reload: true
+    enabled: "{{ item.enabled }}"
+    state: "{{ item.state | default(omit) }}"
+  loop:
+    - unit: apae-backup-recover.service
+      enabled: "{{ backup_enable_timer }}"
+    - unit: apae-backup.timer
+      enabled: "{{ backup_enable_timer }}"
+      state: "{{ 'started' if backup_enable_timer else 'stopped' }}"
+    - unit: apae-backup-maintenance.timer
+      enabled: "{{ backup_enable_maintenance }}"
+      state: "{{ 'started' if backup_enable_maintenance else 'stopped' }}"

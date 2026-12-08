@@ -4,7 +4,7 @@ Este estudo documenta a arquitetura de entrada HTTP/HTTPS dos serviços APAE hos
 
 O estudo foi dividido em cinco partes para facilitar a leitura, a revisão e a manutenção das decisões arquiteturais.
 
-A decisão foi consolidada no [ADR 003 — NGINX Gateway Fabric com Gateway API para entrada HTTP/HTTPS](../adr/003-nginx-gateway-fabric-e-gateway-api.md), com status proposto para revisão pelo time.
+A decisão foi consolidada no [ADR 003 — NGINX Gateway Fabric com Gateway API para entrada HTTP/HTTPS](../adr/003-nginx-gateway-fabric-e-gateway-api.md). A adoção da topologia foi confirmada no [PR #149](https://github.com/IFPBEsp/APAE-INFRA/pull/149).
 
 ## Estrutura
 

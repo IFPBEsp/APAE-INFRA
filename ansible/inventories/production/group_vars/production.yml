@@ -190,3 +190,42 @@ runtime_mode_tls_renew_timeout_seconds: 420
 runtime_mode_tls_timer_calendar: hourly
 
 runtime_mode_tls_timer_randomized_delay_seconds: 600
+
+# Backup da topologia integrada na #169. O nome do nó e a ativação dos
+# timers são definidos no inventário do host após a homologação.
+backup_staging_mount: /var/lib/apae-backup-staging
+
+backup_postgres:
+  namespace: apae-data
+  target: statefulset/postgresql
+  container: postgres
+  user: apae_cluster_admin
+  image: docker.io/library/postgres:16.16-trixie@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+  databases:
+    - apae
+
+backup_minio:
+  namespace: apae-storage
+  target: deployment/minio
+  container: minio
+  pvc: minio-data
+  storage_class: local-path-retain
+  image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329
+
+backup_pause_writers:
+  - namespace: apae-prod
+    name: api
+  - namespace: apae-prod
+    name: atendimento
+  - namespace: apae-prod
+    name: gestao-escolar-backend
+  - namespace: apae-prod
+    name: site-comemorativo
+
+backup_pause_argo_apps:
+  - apae-geral-prod
+  - apae-atendimento-prod
+  - gestao-escolar-prod
+  - site-comemorativo-prod
+  - minio
+  - postgresql

@@ -1,0 +1,12 @@
+[Unit]
+Description=Maintain and verify the APAE restic repository
+Wants=network-online.target
+After=network-online.target
+OnFailure=apae-backup-notify@maintenance-alert.service
+
+[Service]
+Type=oneshot
+UMask=0077
+EnvironmentFile={{ backup_environment_file }}
+ExecStart=/usr/local/sbin/apae-backup maintain
+TimeoutStartSec=3h

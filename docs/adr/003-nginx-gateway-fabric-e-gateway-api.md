@@ -1,10 +1,11 @@
-# ADR — NGINX Gateway Fabric com Gateway API para entrada HTTP/HTTPS
+# ADR 003 — NGINX Gateway Fabric com Gateway API para entrada HTTP/HTTPS
 
 ## Status
 
-Proposto — consolida a arquitetura selecionada no estudo de `docs/nginx`, pendente de confirmação pelo time na revisão da issue #60. A implementação e as validações operacionais ainda não estão concluídas.
-
-Data do registro: 2026-10-13.
+- **Status** — Aceito
+- **Data do registro** — 2026-10-13
+- **Aprovação** — [henriquetomazzz](https://github.com/IFPBEsp/APAE-INFRA/pull/149#pullrequestreview-6013153566), revisão do PR #149 em 2026-11-22.
+- **Implantação** — o PR #149 integrou o Gateway. O [PR #176](https://github.com/IFPBEsp/APAE-INFRA/pull/176) integrou TLS e cert-manager. O corte e a validação integrada dos produtos seguem na [#169](https://github.com/IFPBEsp/APAE-INFRA/issues/169).
 
 ## Contexto
 
@@ -105,7 +106,7 @@ Configurar limites de corpo e timeouts compatíveis com cada aplicação, consid
 
 Rate limiting, headers de segurança, redução de informações de versão e suporte a WebSocket dependerão dos recursos efetivamente suportados e das necessidades dos produtos. Controles de autenticação e regras de negócio continuam nas aplicações. HSTS será avaliado após estabilizar HTTPS; `includeSubDomains` e `preload` exigem avaliação específica.
 
-Prever access/error logs, métricas de volume, latência e erros, correlação por request ID validado ou gerado, saúde do controller e do data plane, condições de `Gateway`/`HTTPRoute` e testes externos HTTP/HTTPS. A integração prevista considera Loki/Grafana para logs e Prometheus para métricas, sujeita à instalação. Logs devem minimizar dados sensíveis e ter retenção e acesso definidos.
+Prever access/error logs, métricas de volume, latência e erros, correlação por request ID validado ou gerado, saúde do controller e do data plane, condições de `Gateway`/`HTTPRoute` e testes externos HTTP/HTTPS. A integração prevista considera Loki/Grafana para logs e Prometheus para métricas, conforme a topologia do [ADR 007](007-observabilidade-no-servidor-ideia.md). Logs devem minimizar dados sensíveis e ter retenção e acesso definidos.
 
 ## Motivação
 

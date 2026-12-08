@@ -1,8 +1,11 @@
-# ADR 004 — Escolha da ferramenta de SCA e política de exceções
+# ADR 006 — Escolha da ferramenta de SCA e política de exceções
 
 ## Status
 
-Aceito
+- **Status** — Aceito
+- **Data do registro** — 2026-10-19
+- **Aprovação** — [LuizArtur29](https://github.com/IFPBEsp/APAE-INFRA/pull/103#pullrequestreview-5809419592), revisão do PR #103 em 2026-11-07.
+- **Referência anterior** — o ADR de SCA foi publicado inicialmente com o número 004.
 
 ## Contexto
 
@@ -27,7 +30,7 @@ Issue relacionada:
 APAE-INFRA#68 — [CI] Criar workflow reutilizável de verificação de dependências vulneráveis (SCA) para os repositórios da APAE
 ```
 
-## Opções Consideradas
+## Alternativas consideradas
 
 ### 1. Trivy em modo Filesystem (`fs`) via `aquasecurity/trivy-action`
 
@@ -72,6 +75,10 @@ A arquitetura do workflow reutilizável compreende:
 3. **Publicação na aba Security (SARIF)**: Geração de arquivo SARIF e upload via `github/codeql-action/upload-sarif`, permitindo visualização integrada dos alertas na aba *Security* do GitHub e anotações nos arquivos do PR.
 4. **Step Summary e Bloqueio**: Exibição da tabela detalhada no resumo da execução do GitHub Actions (`GITHUB_STEP_SUMMARY`) e encerramento com `exit-code: 1` quando houver violações não tratadas.
 5. **Política de Exceções**: Adoção do arquivo `.trivyignore` versionado na raiz do repositório da aplicação, com formato padronizado contendo ID da vulnerabilidade, data limite de expiração (`exp:YYYY-MM-DD`) e justificativa técnica.
+
+## Motivação
+
+Usar Trivy nos PRs antecipa a detecção de dependências vulneráveis e reaproveita a ferramenta usada no scan de imagens. Exceções com prazo preservam a rastreabilidade da correção.
 
 ## Consequências
 

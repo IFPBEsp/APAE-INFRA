@@ -15,6 +15,11 @@ def load(path):
     return yaml.safe_load((ROOT / path).read_text())
 
 
+def render(path):
+    output = subprocess.check_output(['kustomize', 'build', str(ROOT / path)], text=True)
+    return list(yaml.safe_load_all(output))
+
+
 def permits(project, group, kind, namespace=None):
     spec = project['spec']
     if namespace is None:
@@ -35,6 +40,7 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
         self.gateway = load('argocd/project-gateway.yaml')
         self.cert_manager = load('argocd/project-cert-manager.yaml')
         self.minio = load('argocd/project-minio.yaml')
+        self.postgresql = load('argocd/project-postgresql.yaml')
 
     def test_root_can_register_applications_but_cannot_deploy_workloads(self):
         spec = self.infra['spec']
@@ -70,6 +76,7 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
             'nginx-gateway': self.gateway,
             'cert-manager': self.cert_manager,
             'minio': self.minio,
+            'postgresql': self.postgresql,
         }
         applications = sorted((ROOT / 'argocd/apps/infra').glob('*.yaml'))
         self.assertEqual({path.stem for path in applications}, set(expected_projects))
@@ -83,17 +90,15 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
                 self.assertFalse(app['spec'].get('syncPolicy', {}).get('automated'))
 
     def test_tls_keeps_solver_on_http_and_only_serves_the_production_certificate(self):
-        overlays = ROOT / 'kubernetes/infra/nginx-gateway-tls'
-        staging = subprocess.check_output(['kustomize', 'build', str(overlays / 'staging')], text=True)
-        production = subprocess.check_output(['kustomize', 'build', str(overlays / 'production')], text=True)
-        staging_resources = list(yaml.safe_load_all(staging))
+        overlays = Path('kubernetes/infra/nginx-gateway-tls')
+        staging_resources = render(overlays / 'staging')
         staging_gateway = next(resource for resource in staging_resources if resource['kind'] == 'Gateway')
         self.assertEqual([listener['name'] for listener in staging_gateway['spec']['listeners']], ['http'])
         self.assertFalse(any(resource['kind'] == 'HTTPRoute' for resource in staging_resources))
 
         resources = {
             (resource['kind'], resource['metadata']['name']): resource['spec']
-            for resource in yaml.safe_load_all(production)
+            for resource in render(overlays / 'production')
         }
         listeners = {listener['name']: listener for listener in resources['Gateway', 'apae-gateway']['listeners']}
         redirect = resources['HTTPRoute', 'apae-http-redirect']
@@ -105,7 +110,7 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
             {'type': 'RequestRedirect', 'requestRedirect': {'scheme': 'https', 'statusCode': 302}},
         ])
         staging_cert = resources['Certificate', 'apae-staging-tls']
-        public_cert = resources['Certificate', 'apae-public-tls']
+        public_cert = resources['Certificate', 'apae-domain-tls']
         self.assertNotEqual(staging_cert['secretName'], public_cert['secretName'])
         self.assertEqual(listeners['https']['tls']['certificateRefs'][0]['name'], public_cert['secretName'])
         self.assertEqual(staging_cert['dnsNames'], public_cert['dnsNames'])
@@ -118,12 +123,160 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
                 self.assertEqual(solver['parentRefs'][0]['name'], 'apae-gateway')
                 self.assertEqual(solver['serviceType'], 'ClusterIP')
 
+    def test_product_overlays_only_publish_the_expected_services_on_https(self):
+        group = 'gateway.networking.k8s.io'
+        project = load('argocd/project.yaml')['spec']
+        self.assertIn({'group': group, 'kind': 'HTTPRoute'}, project['namespaceResourceWhitelist'])
+
+        gateway = next(resource for resource in render('kubernetes/infra/nginx-gateway-tls/production')
+                       if resource['kind'] == 'Gateway')
+        listener = next(item for item in gateway['spec']['listeners'] if item['name'] == 'https')
+        self.assertEqual(listener['hostname'], 'apaeesperanca.org.br')
+        self.assertEqual(listener['allowedRoutes'], {
+            'namespaces': {
+                'from': 'Selector',
+                'selector': {'matchLabels': {'kubernetes.io/metadata.name': 'apae-prod'}},
+            },
+            'kinds': [{'group': group, 'kind': 'HTTPRoute'}],
+        })
+        expected_rules = {
+            'apae-geral': [('/apae-geral', 'apae', 3000)],
+            'gestao-escolar': [
+                ('/gestao-escolar/api', 'gestao-escolar-backend', 8080),
+                ('/gestao-escolar', 'gestao-escolar-frontend', 3000),
+            ],
+            'site-comemorativo': [('/site-comemorativo', 'site-comemorativo', 3000)],
+            'apae-atendimento': [('/atendimento', 'atendimento-app', 3000)],
+        }
+        applications = sorted((ROOT / 'argocd/apps/prod').glob('*.yaml'))
+        self.assertEqual({path.stem for path in applications},
+                         {f'{product}-prod' for product in expected_rules})
+        for path in applications:
+            product = path.stem.removesuffix('-prod')
+            with self.subTest(product=product):
+                app = load(path)['spec']
+                self.assertEqual(app['project'], 'apae')
+                self.assertEqual(app['destination']['namespace'], 'apae-prod')
+                self.assertEqual(app['source']['path'], f'kubernetes/{product}/overlays/prod')
+                resources = render(app['source']['path'])
+                dev_app = load(f'argocd/apps/dev/{product}-dev.yaml')['spec']
+                self.assertFalse(any(resource['kind'] == 'HTTPRoute'
+                                     for resource in render(dev_app['source']['path'])))
+                if product == 'apae-atendimento':
+                    config = next(resource for resource in resources if resource['kind'] == 'ConfigMap'
+                                  and resource['metadata']['name'] == 'atendimento-config')
+                    self.assertEqual(config['data']['JWT_COOKIE_SECURE'], 'true')
+                    self.assertEqual(config['data']['FRONT_END_URL'], f"https://{listener['hostname']}")
+
+                routes = [resource for resource in resources if resource['kind'] == 'HTTPRoute']
+                rules = expected_rules[product]
+                self.assertEqual(len(routes), 1)
+                route = routes[0]
+                self.assertEqual(route['metadata']['name'], product)
+                self.assertEqual(route['metadata']['namespace'], 'apae-prod')
+                self.assertEqual(route['spec'], {
+                    'parentRefs': [{
+                        'name': gateway['metadata']['name'],
+                        'namespace': gateway['metadata']['namespace'],
+                        'sectionName': listener['name'],
+                    }],
+                    'hostnames': [listener['hostname']],
+                    'rules': [
+                        {
+                            'matches': [{'path': {'type': 'PathPrefix', 'value': prefix}}],
+                            'filters': [{
+                                'type': 'RequestHeaderModifier',
+                                'requestHeaderModifier': {
+                                    'remove': ['Forwarded', 'X-Forwarded-For', 'X-Forwarded-Prefix'],
+                                },
+                            }],
+                            'backendRefs': [{'name': name, 'port': port}],
+                        }
+                        for prefix, name, port in rules
+                    ],
+                })
+                services = {resource['metadata']['name']: resource
+                            for resource in resources if resource['kind'] == 'Service'}
+                for _, name, port in rules:
+                    service = services[name]
+                    self.assertEqual(service['metadata']['namespace'], 'apae-prod')
+                    self.assertEqual(service['spec'].get('type', 'ClusterIP'), 'ClusterIP')
+                    self.assertIn(port, {entry['port'] for entry in service['spec']['ports']})
+
     def test_bootstrap_applies_projects_before_the_root(self):
         tasks = load('ansible/roles/argocd_bootstrap/tasks/bootstrap.yml')
         bootstrap = next(task for task in tasks if 'loop' in task)['loop']
-        for project in ('project-infra.yaml', 'project-gateway.yaml', 'project-cert-manager.yaml',
+        for project in ('project.yaml', 'project-infra.yaml', 'project-gateway.yaml',
+                        'project-cert-manager.yaml', 'postgresql-bootstrap.yaml',
+                        'project-postgresql.yaml', 'project-sealed-secrets.yaml',
                         'project-minio.yaml', 'infra/local-path-retain.yaml'):
             self.assertLess(bootstrap.index(project), bootstrap.index('app-of-apps.yaml'))
+        self.assertLess(bootstrap.index('project-sealed-secrets.yaml'),
+                        bootstrap.index('infra/sealed-secrets.yaml'))
+
+    def test_postgresql_requires_tls_for_network_clients(self):
+        overlay = ROOT / 'kubernetes/infra/postgresql/overlays/cluster'
+        rendered = subprocess.check_output(['kustomize', 'build', str(overlay)], text=True)
+        resources = list(yaml.safe_load_all(rendered))
+        statefulset = next(resource for resource in resources if resource['kind'] == 'StatefulSet')
+        pod = statefulset['spec']['template']['spec']
+        postgres = next(container for container in pod['containers'] if container['name'] == 'postgres')
+        self.assertIn('ssl=on', postgres['args'])
+        mount, = [mount for mount in postgres['volumeMounts']
+                  if mount['mountPath'] == '/etc/postgresql/tls']
+        self.assertEqual(mount['name'], 'server-tls')
+        self.assertTrue(mount['readOnly'])
+        self.assertIn(f"ssl_cert_file={mount['mountPath']}/tls.crt", postgres['args'])
+        self.assertIn(f"ssl_key_file={mount['mountPath']}/tls.key", postgres['args'])
+        secrets = {volume['name']: volume['secret'] for volume in pod['volumes'] if 'secret' in volume}
+        self.assertEqual(set(secrets), {'secret', 'server-tls'})
+        self.assertEqual(secrets['server-tls'], {
+            'secretName': 'postgresql-server-tls', 'defaultMode': 0o640,
+        })
+        sealed, = [item for item in resources if item['kind'] == 'SealedSecret'
+                   and item['metadata']['name'] == 'postgresql-server-tls']
+        self.assertEqual(sealed['metadata']['namespace'], statefulset['metadata']['namespace'])
+        self.assertEqual(sealed['spec']['template']['metadata']['name'], secrets['server-tls']['secretName'])
+        self.assertEqual(sealed['spec']['template']['type'], 'kubernetes.io/tls')
+        self.assertEqual(set(sealed['spec']['encryptedData']), {'tls.crt', 'tls.key'})
+
+        auth_volume = next(volume for volume in pod['volumes'] if volume['name'] == 'auth')
+        config = next(resource for resource in resources
+                      if resource['metadata']['name'] == auth_volume['configMap']['name'])
+        rules = [line.split() for line in config['data']['pg_hba.conf'].splitlines()
+                 if line and not line.startswith('#')]
+        self.assertEqual(rules, [
+            ['local', 'all', 'apae_cluster_admin', 'peer', 'map=postgresql'],
+            ['host', 'all', 'apae_cluster_admin', 'all', 'reject'],
+            ['hostssl', 'all', 'all', 'all', 'scram-sha-256'],
+            ['host', 'all', 'all', 'all', 'reject'],
+        ])
+
+    def test_public_backend_config_changes_update_the_pod_template(self):
+        cases = (
+            ('gestao-escolar/overlays/prod', 'gestao-escolar-backend',
+             'gestao-escolar-backend-config', (
+                 ('SERVER_FORWARD_HEADERS_STRATEGY', 'forward-headers-strategy', ''),
+             )),
+            ('apae-atendimento/overlays/prod', 'atendimento', 'atendimento-config', (
+                ('FRONT_END_URL', 'front-end-url', ''),
+                ('JWT_COOKIE_SECURE', 'jwt-cookie-secure', 'value='),
+            )),
+        )
+        for overlay, deployment, config_map, fields in cases:
+            with self.subTest(overlay=overlay):
+                resources = {(item['kind'], item['metadata']['name']): item
+                             for item in render(f'kubernetes/{overlay}')}
+                config = resources['ConfigMap', config_map]
+                self.assertEqual(config['metadata']['annotations']['argocd.argoproj.io/sync-wave'],
+                                 '-1')
+                template = resources['Deployment', deployment]['spec']['template']
+                backend = next(container for container in template['spec']['containers']
+                               if container['name'] == deployment)
+                self.assertIn({'configMapRef': {'name': config_map}}, backend['envFrom'])
+                for key, annotation, prefix in fields:
+                    self.assertEqual(template['metadata']['annotations'][f'gitops.apae.org.br/{annotation}'],
+                                     prefix + config['data'][key])
 
     def test_minio_root_is_limited_to_volume_initialization(self):
         pod = load('kubernetes/minio/production/deployment.yaml')['spec']['template']['spec']

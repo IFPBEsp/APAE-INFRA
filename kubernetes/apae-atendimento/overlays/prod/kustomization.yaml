@@ -13,3 +13,5 @@ images:
   newTag: unpublished
 - name: ghcr.io/ifpbesp/apae-atendimento-frontend
   newTag: unpublished
+components:
+- ../../components/public-route

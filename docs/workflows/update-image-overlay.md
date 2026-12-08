@@ -180,11 +180,10 @@ continuem disponíveis em outros escopos. O GitHub não permite recuperar os
 valores existentes: use os valores originais ou substitua a chave do App.
 Não envie valores de secrets em issues, comentários ou logs.
 
-O job do reutilizável declara o environment fixo e lê suas credenciais
-diretamente de `secrets`; as declarações opcionais em `workflow_call` documentam
-os nomes para validação estática, sem exigir envio pelo caller. O dispatcher
-não repassa essas credenciais. As regras do environment e a migração dos secrets
-são configurações administrativas, externas ao código deste PR.
+Os dois jobs do reutilizável declaram o environment fixo
+`gitops-image-updater`. O dispatcher repassa por nome os dois secrets
+obrigatórios nas chamadas para imagem única e release completa. O GitHub
+resolve os valores no environment dos jobs do reutilizável.
 Confira manualmente no GitHub a regra exata de branch `dev` (sem tags), os dois
 nomes em **Environment secrets**, a ausência de cópias acessíveis em outros
 escopos e a instalação do App somente no APAE-INFRA com as permissões abaixo.

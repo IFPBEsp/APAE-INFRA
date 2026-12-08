@@ -137,7 +137,9 @@ Se ocorrer falha:
 ### 8.2 Recuperação dos objetos de bootstrap
 
 Os arquivos `project.yaml`, `project-infra.yaml`, `project-gateway.yaml`,
-`project-cert-manager.yaml` e `app-of-apps.yaml` são administrados pelo Ansible.
+`project-cert-manager.yaml`, `postgresql-bootstrap.yaml`,
+`project-postgresql.yaml`, `project-sealed-secrets.yaml`, `app-of-apps.yaml`
+e `infra/sealed-secrets.yaml` são administrados pelo Ansible.
 
 Se esses recursos forem removidos ou alterados indevidamente, a recuperação deverá ser realizada pela reexecução controlada do playbook.
 
