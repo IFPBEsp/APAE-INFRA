@@ -137,3 +137,18 @@ teste.
 Manter evidências públicas agregadas. Guardar dumps, manifestos com chaves
 de objetos e detalhes de configuração sensíveis no armazenamento restrito
 de operação.
+
+## Correção do registro anual em 7 de dezembro de 2026
+
+A imagem do frontend continuava usando `NEXT_PUBLIC_API_URL` em dois
+handlers do Next.js. O valor relativo `/apae-geral/api` causava
+`ERR_INVALID_URL` no servidor durante a criação e a listagem de anos.
+A imagem local foi reconstruída sobre o commit
+`0c038160a2b008d49766fa288d05a9f161054ac0` com
+[o patch de registro anual](../../scripts/cutover/patches/apae-geral-annual-registry-url.patch).
+Os handlers agora leem a variável de runtime `API_URL`, com o endereço
+interno já configurado para o Service Java.
+
+A simulação local do Postman confirmou POST e GET com status 500 na
+imagem anterior e 201 e 200 na reconstrução. A simulação usou dados
+sintéticos.

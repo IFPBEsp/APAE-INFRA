@@ -1,0 +1,26 @@
+diff --git a/apps/apae/src/app/api/patients/[id]/annual-registry/route.ts b/apps/apae/src/app/api/patients/[id]/annual-registry/route.ts
+index 84fd5d1..47ea242 100644
+--- a/apps/apae/src/app/api/patients/[id]/annual-registry/route.ts
++++ b/apps/apae/src/app/api/patients/[id]/annual-registry/route.ts
+@@ -1,7 +1,7 @@
+ import { NextResponse } from "next/server";
+ import { cookies } from "next/headers";
+ 
+-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8090/apae-geral/api";
++const API_BASE_URL = process.env.API_URL || "http://localhost:8090/apae-geral/api";
+ 
+ export async function POST(
+   request: Request,
+diff --git a/apps/apae/src/app/api/patients/[id]/annual-registry/years-list/route.ts b/apps/apae/src/app/api/patients/[id]/annual-registry/years-list/route.ts
+index 19d52e6..17f3e6d 100644
+--- a/apps/apae/src/app/api/patients/[id]/annual-registry/years-list/route.ts
++++ b/apps/apae/src/app/api/patients/[id]/annual-registry/years-list/route.ts
+@@ -1,7 +1,7 @@
+ import { NextResponse } from "next/server";
+ import { cookies } from "next/headers";
+ 
+-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8090/apae-geral/api";
++const API_BASE_URL = process.env.API_URL || "http://localhost:8090/apae-geral/api";
+ 
+ export async function GET(
+   request: Request,
