@@ -182,25 +182,34 @@ class RealEnvironmentTest(unittest.TestCase):
                 self.assertEqual(self.render(prod), promoted)
                 self.assertIn(f"overlay_path=kubernetes/{directory}/overlays/prod/kustomization.yaml", self.output.read_text())
 
-    def test_applications_follow_main_with_manual_sync_and_correct_namespaces(self):
+    def test_applications_follow_their_release_source_with_correct_namespaces(self):
         root = yaml.safe_load((ROOT / "argocd/app-of-apps.yaml").read_text())
         self.assertNotIn("automated", root["spec"]["syncPolicy"])
         self.assertEqual(root["spec"]["source"]["targetRevision"], "main")
+        # Homologacao segue a main; a producao do corte segue a branch lida pela VPS.
+        sources = {"dev": ("main", "dev"), "prod": ("deploy/k3s-cutover-169", "cutover")}
         seen = set()
-        for environment in ("dev", "prod"):
+        for environment, (revision, overlay) in sources.items():
             for _, directory in PRODUCTS.values():
                 path = ROOT / f"argocd/apps/{environment}/{directory}-{environment}.yaml"
                 app = yaml.safe_load(path.read_text())
-                self.assertNotIn("automated", app["spec"]["syncPolicy"])
                 source = app["spec"]["source"]
-                self.assertEqual(source["targetRevision"], "main")
-                self.assertEqual(source["path"], f"kubernetes/{directory}/overlays/{environment}")
+                self.assertEqual(source["targetRevision"], revision)
+                self.assertEqual(source["path"], f"kubernetes/{directory}/overlays/{overlay}")
                 namespace = f"apae-{environment}"
                 self.assertEqual(app["spec"]["destination"]["namespace"], namespace)
                 for doc in self.render(ROOT / source["path"]):
                     key = (doc["apiVersion"], doc["kind"], doc["metadata"]["namespace"], doc["metadata"]["name"])
                     self.assertNotIn(key, seen)
                     seen.add(key)
+
+    def test_product_applications_keep_the_expected_sync_policy(self):
+        for environment in ("dev", "prod"):
+            for _, directory in PRODUCTS.values():
+                path = ROOT / f"argocd/apps/{environment}/{directory}-{environment}.yaml"
+                app = yaml.safe_load(path.read_text())
+                with self.subTest(application=app["metadata"]["name"]):
+                    self.assertNotIn("automated", app["spec"]["syncPolicy"])
 
 
 class SignatureIdentityTest(unittest.TestCase):
