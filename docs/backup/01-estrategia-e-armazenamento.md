@@ -10,19 +10,19 @@ Propor restic no host, agendado por timers systemd e configurado por Ansible. Is
 
 ## Capacidades da HostGator
 
-A [documentação oficial da VPS simples](https://suporte.hostgator.com.br/hc/pt-br/articles/45911662214419-Como-funciona-a-VPS-simples) atribui backups ao cliente e informa que a HostGator não os realiza. Documenta acesso root por SSH e uso do Portal para administração da conta. Consulta pública em 05/11/2026; não houve validação do contrato nem do Portal desta assinatura.
+A equipe informou em 07/12/2026 que ativou o serviço opcional Backup para VPS. A ativação antecede a configuração dos diretórios e a primeira cópia. O horário, a retenção efetiva e o histórico desta assinatura precisam ser conferidos no Portal. O plano Free oferece 3 GB. [Como funciona o serviço](https://suporte.hostgator.com.br/hc/pt-br/articles/55506164196115-O-que-%C3%A9-e-como-funciona-o-servi%C3%A7o-de-Backup-para-VPS-na-HostGator) · [Como configurar a cópia](https://suporte.hostgator.com.br/hc/pt-br/articles/55044710784275-Como-configurar-o-site-e-banco-de-dados-no-backup-da-VPS)
 
 | Capacidade | Evidência e limite | Conduta de recuperação |
 | --- | --- | --- |
-| Backup do provedor | Não fornecido segundo a documentação pública | Manter cópias externas próprias |
-| Snapshot de disco/VM | Disponibilidade, preço, consistência, retenção e exportação não confirmados | Não depender deste recurso para RPO/RTO |
-| Restauração de snapshot | Fluxo, granularidade, prazo e alteração de IP não confirmados | Confirmar antes de usar; preservar backups independentes |
+| Backup de arquivos do provedor | Copia os diretórios configurados e permite download | Usar para arquivos selecionados do host e validar uma recuperação isolada por download |
+| Backup de banco pelo provedor | A integração nativa cobre MySQL. A HostGator não garante captura consistente de aplicações | Usar os conjuntos consistentes da #108 para PostgreSQL, MinIO e SQLite do k3s |
+| Restauração automática | Pode sobrescrever arquivos na VPS de origem. Snapshot de máquina, clonagem e restauração automática em nova VPS estão fora do serviço | Usar Ansible e restic/R2 para perda total. Ensaiar a cópia HostGator baixando arquivos para ambiente isolado |
 | Reinstalação/substituição da VPS | Operação pelo Portal/suporte prevista no levantamento #86; prazo contratual não confirmado | Assumir potencial perda de todo o disco; recuperar dados externos |
 | Console fora de banda, rescue/ISO e recuperação sem SSH | Não confirmados para esta assinatura | Testar acesso alternativo ou prever nova VPS com suporte |
 | Retenção de disco após falha/cancelamento | Não confirmada | Não contar com recuperação do disco original |
 | OCI/API | Identificação OCI não comprova tenancy/IAM do cliente | Não presumir acesso ao provider Oracle nem automação de snapshots |
 
-O responsável de infraestrutura deve obter um chamado com: recursos disponíveis nesta assinatura, procedimento em caso de perda de SSH/disco, horários e prazo de atendimento, reinstalação destrutiva, preservação do IP, exportação de snapshots e custo de substituição. Guardar protocolo, data e resposta em registro privado; publicar apenas conclusões sem credenciais. Até lá, o RTO permanece meta não homologada. Não foi aberto chamado nesta entrega.
+Se o objetivo for uma segunda cópia dos dados de negócio, avaliar exportar um conjunto completo já validado para um arquivo cifrado e imutável, fora do staging, que caiba na cota com a retenção esperada. Para contar essa camada como cópia independente, recuperar o arquivo pelo Portal após simular perda da origem e restaurá-lo sem R2. O backup de arquivos selecionados do host tem escopo diferente e é útil por si só. Para perda da VPS, confirmar com o suporte o fluxo de obtenção de uma substituta, o prazo, o impacto no IP e a disponibilidade dos downloads da assinatura nessa situação.
 
 ## R2 Standard e a franquia gratuita
 

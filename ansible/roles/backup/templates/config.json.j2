@@ -1,0 +1,19 @@
+{{ {
+  'identity': backup_identity,
+  'node': backup_node,
+  'postgres': backup_postgres,
+  'minio': backup_minio,
+  'pause_writers': backup_pause_writers,
+  'pause_argo_apps': backup_pause_argo_apps,
+  'quiesce_hook': backup_quiesce_hook,
+  'resume_hook': backup_resume_hook,
+  'k3s_bin': backup_k3s_bin,
+  'k3s_data_dir': backup_k3s_data_dir,
+  'k3s_version': k3s_version,
+  'local_storage_root': backup_local_storage_root,
+  'state_dir': backup_state_dir,
+  'staging_mount': backup_staging_mount,
+  'restic_bin': backup_restic_bin,
+  'max_backup_age_seconds': backup_max_backup_age_seconds,
+  'min_staging_free_bytes': backup_min_staging_free_bytes
+} | to_nice_json }}

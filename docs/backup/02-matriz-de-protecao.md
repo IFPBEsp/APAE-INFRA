@@ -2,6 +2,8 @@
 
 [← Índice](README.md)
 
+A matriz registra o estudo da #107. Para a configuração implementada na #108, consulte o [runbook operacional](../../ansible/docs/backup-recovery.md). O conjunto alvo reúne as fontes em PVCs `local-path` e o estado do k3s; as referências à alternância abaixo descrevem a topologia estudada anteriormente.
+
 ## Evidências e inventário obrigatório
 
 Levantamento local em 05/11/2026, sem acesso à produção. Os manifests em `kubernetes/` contêm configurações e volumes `emptyDir`, mas não definem PVCs nem comprovam a topologia dos bancos. `emptyDir` é efêmero: não deve conter o único exemplar de uploads ou dados de negócio. O [Site Comemorativo](../../kubernetes/site-comemorativo/README.md) cita PostgreSQL externo e `BLOB_READ_WRITE_TOKEN`; a [issue #93](https://github.com/IFPBEsp/APAE-INFRA/issues/93) cita credenciais de banco e S3/MinIO. Isso indica dependências a investigar, sem comprovar fornecedores ou implantação.
