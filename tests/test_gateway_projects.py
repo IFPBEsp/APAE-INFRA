@@ -103,7 +103,7 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
             {'type': 'RequestRedirect', 'requestRedirect': {'scheme': 'https', 'statusCode': 302}},
         ])
         staging_cert = resources['Certificate', 'apae-staging-tls']
-        public_cert = resources['Certificate', 'apae-public-tls']
+        public_cert = resources['Certificate', 'apae-domain-tls']
         self.assertNotEqual(staging_cert['secretName'], public_cert['secretName'])
         self.assertEqual(listeners['https']['tls']['certificateRefs'][0]['name'], public_cert['secretName'])
         self.assertEqual(staging_cert['dnsNames'], public_cert['dnsNames'])
