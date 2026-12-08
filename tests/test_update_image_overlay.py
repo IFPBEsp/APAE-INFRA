@@ -131,13 +131,18 @@ class InputsTest(unittest.TestCase):
 
 class DispatchTest(unittest.TestCase):
     def test_app_credentials_are_scoped_to_fixed_environment(self):
-        self.assertEqual(WORKFLOW["jobs"]["update-image"]["environment"], "gitops-image-updater")
-        declared = WORKFLOW["on"]["workflow_call"]["secrets"] if "on" in WORKFLOW else WORKFLOW[True]["workflow_call"]["secrets"]
-        forwarded = DISPATCH["jobs"]["update-overlay"]["secrets"]
+        for job in ("update-image", "update-release"):
+            with self.subTest(called_job=job):
+                self.assertEqual(WORKFLOW["jobs"][job]["environment"], "gitops-image-updater")
+
+        declared = WORKFLOW.get("on", WORKFLOW.get(True))["workflow_call"]["secrets"]
         for name in ("IMAGE_UPDATER_APP_ID", "IMAGE_UPDATER_APP_PRIVATE_KEY"):
             with self.subTest(secret=name):
-                self.assertFalse(declared[name]["required"])
-                self.assertNotIn(name, forwarded)
+                self.assertIs(declared[name]["required"], True)
+                expected = "${{ secrets." + name + " }}"
+                for caller in ("update-overlay", "update-release-overlay"):
+                    with self.subTest(caller=caller):
+                        self.assertEqual(DISPATCH["jobs"][caller]["secrets"][name], expected)
 
     def payload(self, payload):
         with tempfile.TemporaryDirectory() as directory:
@@ -282,7 +287,6 @@ class ReleaseDispatchTest(unittest.TestCase):
         self.assertNotIn("image", release_inputs)
         self.assertNotIn("image-tag", release_inputs)
         self.assertNotIn("image-digest", release_inputs)
-        self.assertNotIn("IMAGE_UPDATER_APP_PRIVATE_KEY", jobs["update-release-overlay"]["secrets"])
 
     def test_two_image_verification_precedes_app_token_and_writes(self):
         names = [step["name"] for step in RELEASE_STEPS]

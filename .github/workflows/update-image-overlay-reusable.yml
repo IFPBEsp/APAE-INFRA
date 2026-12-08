@@ -51,12 +51,12 @@ on:
 
     secrets:
       IMAGE_UPDATER_APP_ID:
-        description: "Fornecido pelo environment gitops-image-updater; não repassar pelo caller"
-        required: false
+        description: "ID do App de PRs no environment gitops-image-updater"
+        required: true
 
       IMAGE_UPDATER_APP_PRIVATE_KEY:
-        description: "Fornecido pelo environment gitops-image-updater; não repassar pelo caller"
-        required: false
+        description: "Chave do App de PRs no environment gitops-image-updater"
+        required: true
 
       GHCR_READ_USERNAME:
         description: "Usuário do PAT opcional para leitura de imagens privadas"
