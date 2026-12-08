@@ -106,7 +106,7 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
             {'type': 'RequestRedirect', 'requestRedirect': {'scheme': 'https', 'statusCode': 302}},
         ])
         staging_cert = resources['Certificate', 'apae-staging-tls']
-        public_cert = resources['Certificate', 'apae-public-tls']
+        public_cert = resources['Certificate', 'apae-domain-tls']
         self.assertNotEqual(staging_cert['secretName'], public_cert['secretName'])
         self.assertEqual(listeners['https']['tls']['certificateRefs'][0]['name'], public_cert['secretName'])
         self.assertEqual(staging_cert['dnsNames'], public_cert['dnsNames'])
@@ -127,10 +127,11 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
         gateway = next(resource for resource in render('kubernetes/infra/nginx-gateway-tls/production')
                        if resource['kind'] == 'Gateway')
         listener = next(item for item in gateway['spec']['listeners'] if item['name'] == 'https')
+        self.assertEqual(listener['hostname'], 'apaeesperanca.org.br')
         self.assertEqual(listener['allowedRoutes'], {
             'namespaces': {
                 'from': 'Selector',
-                'selector': {'matchLabels': {'kubernetes.io/metadata.name': 'apae-dev'}},
+                'selector': {'matchLabels': {'kubernetes.io/metadata.name': 'apae-prod'}},
             },
             'kinds': [{'group': group, 'kind': 'HTTPRoute'}],
         })
@@ -143,19 +144,21 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
             'site-comemorativo': [('/site-comemorativo', 'site-comemorativo', 3000)],
             'apae-atendimento': [('/atendimento', 'atendimento-app', 3000)],
         }
-        applications = sorted((ROOT / 'argocd/apps/dev').glob('*.yaml'))
+        applications = sorted((ROOT / 'argocd/apps/prod').glob('*.yaml'))
         self.assertEqual({path.stem for path in applications},
-                         {f'{product}-dev' for product in expected_rules})
+                         {f'{product}-prod' for product in expected_rules})
         for path in applications:
-            product = path.stem.removesuffix('-dev')
+            product = path.stem.removesuffix('-prod')
             with self.subTest(product=product):
                 app = load(path)['spec']
                 self.assertEqual(app['project'], 'apae')
-                self.assertEqual(app['destination']['namespace'], 'apae-dev')
+                self.assertEqual(app['destination']['namespace'], 'apae-prod')
+                self.assertEqual(app['source']['path'], f'kubernetes/{product}/overlays/prod')
                 resources = render(app['source']['path'])
+                dev_app = load(f'argocd/apps/dev/{product}-dev.yaml')['spec']
+                self.assertFalse(any(resource['kind'] == 'HTTPRoute'
+                                     for resource in render(dev_app['source']['path'])))
                 if product == 'apae-atendimento':
-                    self.assertFalse(any(resource['kind'] == 'HTTPRoute' for resource in resources))
-                    resources = render('kubernetes/apae-atendimento/overlays/dev-public')
                     config = next(resource for resource in resources if resource['kind'] == 'ConfigMap'
                                   and resource['metadata']['name'] == 'atendimento-config')
                     self.assertEqual(config['data']['JWT_COOKIE_SECURE'], 'true')
@@ -166,7 +169,7 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
                 self.assertEqual(len(routes), 1)
                 route = routes[0]
                 self.assertEqual(route['metadata']['name'], product)
-                self.assertEqual(route['metadata']['namespace'], 'apae-dev')
+                self.assertEqual(route['metadata']['namespace'], 'apae-prod')
                 self.assertEqual(route['spec'], {
                     'parentRefs': [{
                         'name': gateway['metadata']['name'],
@@ -192,11 +195,11 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
                             for resource in resources if resource['kind'] == 'Service'}
                 for _, name, port in rules:
                     service = services[name]
-                    self.assertEqual(service['metadata']['namespace'], 'apae-dev')
+                    self.assertEqual(service['metadata']['namespace'], 'apae-prod')
                     self.assertEqual(service['spec'].get('type', 'ClusterIP'), 'ClusterIP')
                     self.assertIn(port, {entry['port'] for entry in service['spec']['ports']})
 
-    def test_dev_ingress_policies_only_allow_the_gateway_and_named_frontends(self):
+    def test_ingress_policies_match_rendered_pods_and_allow_only_expected_peers(self):
         project = load('argocd/project.yaml')['spec']
         self.assertIn({'group': 'networking.k8s.io', 'kind': 'NetworkPolicy'},
                       project['namespaceResourceWhitelist'])
@@ -212,43 +215,57 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
             }},
         }
         expected = {
-            'apae-geral/overlays/dev': {
+            'apae-geral': {
                 'apae': (3000, [gateway]),
                 'api': (8080, [{'podSelector': {'matchLabels': {'app': 'apae'}}}]),
                 'management-app': (3000, []),
             },
-            'apae-atendimento/overlays/dev-public': {
+            'apae-atendimento': {
                 'atendimento-app': (3000, [gateway]),
                 'atendimento': (8080, [{'podSelector': {'matchLabels': {'app': 'atendimento-app'}}}]),
             },
-            'gestao-escolar/overlays/dev': {
+            'gestao-escolar': {
                 'gestao-escolar-frontend': (3000, [gateway]),
                 'gestao-escolar-backend': (8080, [
                     gateway, {'podSelector': {'matchLabels': {'app': 'gestao-escolar-frontend'}}},
                 ]),
             },
-            'site-comemorativo/overlays/dev': {'site-comemorativo': (3000, [gateway])},
+            'site-comemorativo': {'site-comemorativo': (3000, [gateway])},
         }
-        for overlay, targets in expected.items():
-            with self.subTest(overlay=overlay):
-                resources = render(f'kubernetes/{overlay}')
-                policies = [item for item in resources if item['kind'] == 'NetworkPolicy']
-                self.assertEqual(len(policies), len(targets))
-                for policy in policies:
-                    self.assertEqual(policy['metadata']['namespace'], 'apae-dev')
-                    self.assertEqual(policy['metadata']['annotations']['argocd.argoproj.io/sync-wave'],
-                                     '-1')
-                    spec = policy['spec']
-                    destination = spec['podSelector']['matchLabels']['app']
-                    port, peers = targets[destination]
-                    self.assertEqual(spec, {
-                        'podSelector': {'matchLabels': {'app': destination}},
-                        'policyTypes': ['Ingress'],
-                        'ingress': [{'from': peers, 'ports': [{'port': port, 'protocol': 'TCP'}]}]
-                        if peers else [],
-                    })
-                self.assertEqual({policy['spec']['podSelector']['matchLabels']['app'] for policy in policies},
-                                 set(targets))
+        for environment in ('dev', 'prod'):
+            namespace = f'apae-{environment}'
+            for product, targets in expected.items():
+                with self.subTest(product=product, namespace=namespace):
+                    app = load(f'argocd/apps/{environment}/{product}-{environment}.yaml')['spec']
+                    self.assertEqual(app['destination']['namespace'], namespace)
+                    resources = render(app['source']['path'])
+                    deployments = {
+                        item['metadata']['name']: item['spec']['template']['metadata']['labels']
+                        for item in resources if item['kind'] == 'Deployment'
+                        and item['metadata']['namespace'] == namespace
+                    }
+                    policies = [item for item in resources if item['kind'] == 'NetworkPolicy']
+                    self.assertEqual(len(policies), len(targets))
+                    for policy in policies:
+                        self.assertEqual(policy['metadata']['namespace'], namespace)
+                        self.assertEqual(policy['metadata']['annotations']['argocd.argoproj.io/sync-wave'],
+                                         '-1')
+                        spec = policy['spec']
+                        labels = spec['podSelector']['matchLabels']
+                        destination = labels['app']
+                        self.assertEqual([
+                            name for name, pod_labels in deployments.items()
+                            if labels.items() <= pod_labels.items()
+                        ], [destination])
+                        port, peers = targets[destination]
+                        self.assertEqual(spec, {
+                            'podSelector': {'matchLabels': {'app': destination}},
+                            'policyTypes': ['Ingress'],
+                            'ingress': [{'from': peers, 'ports': [{'port': port, 'protocol': 'TCP'}]}]
+                            if peers else [],
+                        })
+                    self.assertEqual({policy['spec']['podSelector']['matchLabels']['app']
+                                      for policy in policies}, set(targets))
 
     def test_bootstrap_applies_projects_before_the_root(self):
         tasks = load('ansible/roles/argocd_bootstrap/tasks/bootstrap.yml')
@@ -259,11 +276,11 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
 
     def test_public_backend_config_changes_update_the_pod_template(self):
         cases = (
-            ('gestao-escolar/overlays/dev', 'gestao-escolar-backend',
+            ('gestao-escolar/overlays/prod', 'gestao-escolar-backend',
              'gestao-escolar-backend-config', (
                  ('SERVER_FORWARD_HEADERS_STRATEGY', 'forward-headers-strategy', ''),
              )),
-            ('apae-atendimento/overlays/dev-public', 'atendimento', 'atendimento-config', (
+            ('apae-atendimento/overlays/prod', 'atendimento', 'atendimento-config', (
                 ('FRONT_END_URL', 'front-end-url', ''),
                 ('JWT_COOKIE_SECURE', 'jwt-cookie-secure', 'value='),
             )),

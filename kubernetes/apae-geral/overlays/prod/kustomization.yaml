@@ -15,3 +15,6 @@ images:
   newTag: unpublished
 - name: ghcr.io/ifpbesp/apae-geral-backend
   newTag: unpublished
+components:
+- ../../components/network-policy
+- ../../components/gateway-access
