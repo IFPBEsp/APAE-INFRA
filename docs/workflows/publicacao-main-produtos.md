@@ -1,5 +1,7 @@
 # Publicação de imagens a partir da main dos produtos
 
+O [ADR 008](../adr/008-publicacao-main-e-promocao-por-digest.md) registra a política de origem e promoção de imagens.
+
 A origem das imagens que chegam ao APAE-INFRA é sempre a `main` de cada
 repositório de produto. A referência `@main` do workflow reutilizável seleciona
 a versão da automação da infraestrutura; o evento `push` na `main` do produto

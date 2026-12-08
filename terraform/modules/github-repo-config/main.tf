@@ -31,7 +31,7 @@ locals {
     "blocked"   = { color = "000000", description = "Impedido por dependência externa" }
   }
 
-  all_labels = merge(local.default_labels, var.custom_labels)
+  all_labels = merge(var.manage_default_labels ? local.default_labels : {}, var.custom_labels)
 }
 
 resource "github_issue_label" "labels" {
@@ -40,88 +40,4 @@ resource "github_issue_label" "labels" {
   name        = each.key
   color       = each.value.color
   description = each.value.description
-}
-
-resource "github_branch_protection" "protection" {
-  for_each      = toset(var.protected_branches)
-  repository_id = data.github_repository.repo.node_id
-  pattern       = each.key
-
-  enforce_admins = true
-
-  required_pull_request_reviews {
-    dismiss_stale_reviews           = true
-    required_approving_review_count = var.required_approving_review_count
-    require_code_owner_reviews      = false
-  }
-
-  dynamic "required_status_checks" {
-    for_each = contains(keys(var.branch_status_checks), each.key) ? [var.branch_status_checks[each.key]] : []
-    content {
-      strict   = required_status_checks.value.strict
-      contexts = required_status_checks.value.contexts
-    }
-  }
-
-  allows_deletions    = false
-  allows_force_pushes = false
-}
-
-locals {
-  # Environments sem entrada em environment_protection permanecem sem regras.
-  environment_protection = {
-    for name in var.environments : name => var.environment_protection[name]
-    if contains(keys(var.environment_protection), name)
-  }
-
-  environment_reviewer_logins = toset(flatten([
-    for settings in values(local.environment_protection) : settings.reviewer_users
-  ]))
-
-  environment_deployment_branches = merge([
-    for name, settings in local.environment_protection : {
-      for pattern in settings.deployment_branches : "${name}:${pattern}" => {
-        environment = name
-        pattern     = pattern
-      }
-    }
-  ]...)
-}
-
-# Os revisores são informados por login; a API de environments exige o ID numérico.
-data "github_user" "environment_reviewers" {
-  for_each = local.environment_reviewer_logins
-  username = each.key
-}
-
-resource "github_repository_environment" "environments" {
-  for_each    = toset(var.environments)
-  repository  = data.github_repository.repo.name
-  environment = each.key
-
-  prevent_self_review = try(local.environment_protection[each.key].prevent_self_review, null)
-  can_admins_bypass   = try(local.environment_protection[each.key].can_admins_bypass, null)
-
-  dynamic "reviewers" {
-    for_each = contains(keys(local.environment_protection), each.key) ? [local.environment_protection[each.key]] : []
-    content {
-      users = [for login in reviewers.value.reviewer_users : data.github_user.environment_reviewers[login].id]
-    }
-  }
-
-  # Deploy apenas das branches listadas (custom branch policies).
-  dynamic "deployment_branch_policy" {
-    for_each = length(try(local.environment_protection[each.key].deployment_branches, [])) > 0 ? [1] : []
-    content {
-      protected_branches     = false
-      custom_branch_policies = true
-    }
-  }
-}
-
-resource "github_repository_environment_deployment_policy" "branches" {
-  for_each       = local.environment_deployment_branches
-  repository     = data.github_repository.repo.name
-  environment    = github_repository_environment.environments[each.value.environment].environment
-  branch_pattern = each.value.pattern
 }

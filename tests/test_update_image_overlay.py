@@ -136,7 +136,7 @@ class DispatchTest(unittest.TestCase):
         forwarded = DISPATCH["jobs"]["update-overlay"]["secrets"]
         for name in ("IMAGE_UPDATER_APP_ID", "IMAGE_UPDATER_APP_PRIVATE_KEY"):
             with self.subTest(secret=name):
-                self.assertFalse(declared[name]["required"])
+                self.assertNotIn(name, declared)
                 self.assertNotIn(name, forwarded)
 
     def payload(self, payload):
