@@ -8,4 +8,4 @@ replicas:
   count: 0
 images:
 - name: ghcr.io/ifpbesp/apae-site-comemorativo
-  newTag: dev
+  digest: sha256:fa76a2a613f533d18620599441e4dedd29316fc85cc19a08882a45240393fd63
