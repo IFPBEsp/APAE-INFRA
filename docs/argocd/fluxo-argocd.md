@@ -27,7 +27,7 @@ Nenhum recurso deve ter dois controladores concorrentes. Alterações em compone
 
 ### Decisão da issue #91: raiz do cluster único na `main`
 
-O bootstrap do ArgoCD usa o **cluster k3s único da VPS**, compartilhado pelos ambientes com separação por namespace. A Application raiz `apae-root` acompanha a **`main` do APAE-INFRA**, referência das definições GitOps de homologação e produção.
+O bootstrap do ArgoCD usa o **cluster k3s único da VPS**, compartilhado pelos ambientes com separação por namespace. O manifesto de bootstrap define a **`main` do APAE-INFRA** como referência da Application raiz `apae-root`. O [procedimento de adoção](#adoção-e-ensaio-do-auto-sync-em-homologação) trata da raiz operacional na branch do corte.
 
 É importante distinguir três configurações:
 
@@ -43,10 +43,10 @@ O ArgoCD faz reconciliação periódica e pode ser notificado por webhook, caso 
 
 | Ambiente | Branch GitOps de referência | Overlay Kustomize | Política esperada para workloads |
 | --- | --- | --- | --- |
-| Homologação | `main` | `dev` | Manual, conforme #106 |
+| Homologação | `main` | `dev` | Automática após adoção da #210 |
 | Produção | `main` | `prod` | Manual, conforme #106 |
 
-A #106 utiliza `dev` para homologação e acrescenta `prod`. Os manifests começam com zero réplicas e exigem ativação e sincronização manuais. A automação executa pela branch padrão da INFRA, atualmente `dev`, enquanto os manifests e registros são lidos da `main`.
+A #106 utiliza `dev` para homologação e acrescenta `prod`. Os overlays iniciais têm zero réplicas. A ativação exige definir réplicas no Git e confirmar as dependências do ambiente. A automação executa pela branch padrão da INFRA, atualmente `dev`, enquanto os manifests e registros são lidos da `main`.
 
 ## AppProjects: governança e isolamento
 
@@ -145,7 +145,7 @@ spec:
 
 O filtro `include: 'apps/*/*.yaml'` permite descobrir as Applications de todos os ambientes sob `argocd/apps/`, incluindo `dev` da #92 e `prod` da #106. Os objetos de bootstrap administrados pelo Ansible (`app-of-apps.yaml`, `project.yaml`, `project-infra.yaml` e `project-gateway.yaml`) ficam na raiz de `argocd/` e não correspondem ao filtro. Os manifests de instalação Helm do próprio ArgoCD também devem permanecer **fora de qualquer Application** reconciliada pelo ArgoCD.
 
-A raiz mantém as Applications filhas registradas, enquanto cada filha define seu namespace, revisão Git, overlay e política de sincronização: manual em homologação (`dev`) e produção (`prod`). As definições das filhas precisam estar na `main`, acompanhada pela raiz, mesmo quando seus workloads acompanham outra revisão. Enquanto não houver arquivos correspondentes ao filtro nessa revisão, a raiz não terá filhas a descobrir. A separação lógica por namespace não substitui RBAC e políticas de rede.
+A raiz mantém as Applications filhas registradas, enquanto cada filha define seu namespace, revisão Git, overlay e política de sincronização: automática em homologação (`dev`) após adoção da #210 e manual em produção (`prod`). As definições das filhas precisam estar na revisão acompanhada pela raiz, mesmo quando seus workloads acompanham outra revisão. Enquanto não houver arquivos correspondentes ao filtro nessa revisão, a raiz não terá filhas a descobrir. A separação lógica por namespace não substitui RBAC e políticas de rede.
 
 **Atenção antes de aplicar o filtro em uma raiz já ativa:** com `prune: true`, Applications filhas anteriormente gerenciadas pela raiz e agora excluídas podem ser removidas da reconciliação. É necessário inspecionar os recursos atualmente gerenciados e validar o efeito da mudança antes de sincronizar.
 
@@ -212,13 +212,88 @@ Não é necessário duplicar todos os manifests base entre ambientes. Cada Appli
 | Recurso/ambiente | Política | Justificativa |
 | --- | --- | --- |
 | Application raiz (`apae-root`) | Manual | Mantém as **definições** das Applications filhas; exige revisão do conjunto descoberto antes de habilitar o fluxo |
-| Applications filhas de homologação (`dev`) | Manual, conforme #106 | Aprovação e validação antes da promoção |
+| Applications filhas de homologação (`dev`) | Automático após adoção da #210 | PR revisado e integrado à `main` antes do deploy. Validação e aprovação antes da promoção |
 | Applications filhas de produção | Manual, conforme #106 | Revisão humana obrigatória antes do deploy |
 | Application de bootstrap Sealed Secrets | Automático, conforme #93 | Controller de infraestrutura administrado pelo Ansible fora da raiz |
 
 `prune` automático na raiz pode **remover uma Application filha** quando seu manifesto sair do Git ou deixar de corresponder ao filtro de descoberta. Isso pode ter efeitos nos workloads dependendo das finalizers e configurações de deleção. Exclusões de filhas devem ser revisadas como mudanças potencialmente destrutivas.
 
-A política foi aprovada no [PR #133](https://github.com/IFPBEsp/APAE-INFRA/pull/133#pullrequestreview-6150918798) e os manifests da raiz e de produtos conferidos refletem essa decisão. A [#210](https://github.com/IFPBEsp/APAE-INFRA/issues/210) propõe sync automático primeiro em homologação. Divergências do cluster em relação ao Git devem ser registradas com a revisão em execução e tratadas pelos responsáveis em uma janela autorizada.
+O [PR #133](https://github.com/IFPBEsp/APAE-INFRA/pull/133#pullrequestreview-6150918798) adotou inicialmente sync manual nos dois ambientes. A [#210](https://github.com/IFPBEsp/APAE-INFRA/issues/210) versiona primeiro a automação nas quatro filhas de homologação, com `prune: false`, `allowEmpty: false` e `selfHeal: false`. Isso mantém a remoção de recursos fora do auto-sync e evita reaplicação motivada somente por alterações no cluster. Uma nova revisão Git pode reaplicar os manifests. A proteção dos volumes de dados segue na [#184](https://github.com/IFPBEsp/APAE-INFRA/issues/184).
+
+## Adoção e ensaio do auto-sync em homologação
+
+### Adotar a política com a raiz na branch do corte
+
+No corte da [#169](https://github.com/IFPBEsp/APAE-INFRA/issues/169), a raiz
+operacional e as filhas de produção acompanham `deploy/k3s-cutover-169`.
+As quatro filhas de homologação já leem a `main`. A promoção da #210 para
+`main` disponibiliza a política versionada, mas a raiz ainda precisa aplicá-la
+às quatro filhas que gerencia. O manifesto de bootstrap ainda declara
+`main`; reaplicá-lo nesse ponto pode desfazer a revisão da raiz usada no corte.
+
+1. Antes da janela autorizada, registrar o modo k3s, nó `Ready`, saúde do Argo CD,
+   revisão da raiz, revisão e caminho das filhas e digests de produção. Conferir
+   que as quatro filhas de homologação leem `main`, usam `overlays/dev` e
+   destinam os recursos a `apae-dev`.
+2. Depois da revisão e da promoção do patch para a `main`, abrir um PR para
+   `deploy/k3s-cutover-169` com os mesmos blocos de política nos quatro arquivos
+   de `argocd/apps/dev/`. Conferir que o diff de toda a revisão a adotar altera
+   somente essas políticas. Preservar o destino da raiz, as revisões e os caminhos
+   de produção, os recursos de dados e o Gateway. Efetuar a adoção após a
+   preparação do ambiente de homologação descrita abaixo.
+3. Na raiz `apae-root`, conferir o diff da revisão aprovada e sincronizar
+   manualmente somente os quatro recursos `Application` de homologação, com
+   prune desmarcado. Conferir a política resultante nas quatro filhas e comparar
+   as revisões, paths e digests de produção com o registro do passo 1.
+   Os próximos PRs de workload em homologação exigem apenas revisão e merge no Git.
+4. A mudança da raiz e das filhas de produção para a `main` depende da
+   reconciliação do corte na #169. Antes dessa troca, integrar os manifests
+   operacionais de dados, Gateway, TLS, rotas e produtos, comparar o conjunto
+   renderizado com a revisão operacional e revisar separadamente a mudança do
+   bootstrap Ansible. A ativação do auto-sync de produção exige um PR posterior
+   ao ensaio da #210 e o aceite operacional do corte.
+
+### Preparar e comprovar o rollout
+
+- Os overlays `dev` começam com zero réplicas. Um teste nessas condições
+  demonstra reconciliação de manifests, sem evidência de rollout. Os sete
+  Deployments com imagem prevista no fluxo pedem, juntos, 1.280 MiB de memória
+  para uma réplica cada, antes de bancos, Argo CD e réplicas extras do rollout.
+  A checagem operacional de referência encontrou cerca de 452 MiB disponíveis
+  sem swap. Priorizar um cluster de homologação isolado ou comprovar capacidade
+  de CPU, memória e disco para ensaiar sem afetar produção.
+- Revisar a renderização e preparar credenciais GHCR, Secrets de runtime,
+  banco e armazenamento exclusivos de homologação com dados de teste,
+  permissões e conectividade restritas. Aprovar migrations e tarefas de
+  fundo no ambiente de teste. Usar hostnames, TLS e rotas próprios de
+  homologação quando o teste exigir tráfego externo. Um namespace separado
+  por si só não impede acesso a PostgreSQL, MinIO ou integrações de produção.
+  Manter `management-app` em zero enquanto não houver imagem publicada.
+- Depois dos pré-requisitos da [#208](https://github.com/IFPBEsp/APAE-INFRA/issues/208),
+  usar o PR de candidato da [#209](https://github.com/IFPBEsp/APAE-INFRA/issues/209)
+  para fixar digests reais no overlay `dev`. Por PR revisado, habilitar as
+  réplicas necessárias no ambiente de teste e estabelecer uma versão inicial
+  saudável, com a combinação de digests registrada. Manter essa versão no
+  registry durante o ensaio de reversão.
+- Mesclar o PR do próximo candidato na `main` da INFRA. Aguardar auto-sync
+  sem sincronizar a filha manualmente. Registrar, por produto, PR e SHA
+  efetivamente aplicado (`status.operationState.syncResult.revision`),
+  a origem automática da operação
+  (`status.operationState.operation.initiatedBy.automated`), `Synced`, `Healthy`,
+  resultado do rollout e imagens desejadas e em execução. Conferir
+  `Deployment.spec.template.spec.containers[].image` e
+  `Pod.status.containerStatuses[].imageID` de todas as réplicas novas e fazer
+  validação funcional. Se o digest fixado identificar um índice OCI, conferir
+  se o digest de runtime corresponde ao manifesto da plataforma desse índice.
+- Abrir e revisar um PR com o revert da mudança de imagem para a versão
+  inicial conhecida. Repetir a coleta após o merge e confirmar o retorno da
+  combinação anterior, sem sync manual da filha. Usar dados de teste e
+  versões compatíveis com o schema, pois reverter a imagem não reverte dados
+  nem migrations.
+- Para retornar ao sync manual, reverter a política por PR nas revisões que
+  a receberam e repetir a sincronização seletiva da raiz, sem prune. Conferir
+  que a política foi removida das quatro filhas. Esse revert altera a política;
+  para recuperar uma versão de workload, reverter também o PR de imagem.
 
 ## Publicação de imagens, homologação e promoção — issue #106
 
@@ -228,7 +303,7 @@ A automação de imagens usa **GitHub Actions e PRs no APAE-INFRA**, e não o Ar
 2. As imagens aprovadas são publicadas no GHCR com tag `sha-<commit>` e digest.
 3. O processo registra produto, commit, workflow e digests da combinação publicada, inclusive frontend/backend quando aplicável.
 4. Uma automação verifica a proveniência da imagem e abre um **PR** atualizando o overlay de homologação no APAE-INFRA; não altera diretamente produção.
-5. Após revisão e merge, a Application de homologação identifica a nova revisão; a sincronização é autorizada manualmente e a versão é validada.
+5. Após revisão e merge na `main` da INFRA, a Application de homologação sincroniza automaticamente quando a política da #210 estiver aplicada. A validação funcional e a aprovação da promoção continuam explícitas.
 6. Uma promoção explícita gera outro PR com **os mesmos digests validados**, sem novo build.
 7. Após aprovação e merge do PR de promoção, o ArgoCD de produção identifica a alteração no overlay `prod`. O deploy ocorre apenas após **sync manual**.
 8. O registro versionado da combinação aprovada permite auditoria e rollback para uma versão previamente validada.
@@ -237,7 +312,7 @@ Publicações de outras branches podem continuar existindo para desenvolvimento,
 
 ### Mudanças em configurações e manifests
 
-Mudanças diretas no APAE-INFRA seguem o mesmo princípio: PR, revisão, merge e detecção de `OutOfSync` nas Applications afetadas. Em homologação e produção, o merge **não substitui a aprovação do sync manual**.
+Mudanças diretas no APAE-INFRA seguem o mesmo princípio: PR, revisão, merge e detecção de `OutOfSync` nas Applications afetadas. Após a adoção da #210, o merge na `main` da INFRA aciona o deploy de mudanças em homologação. Em produção, o sync segue manual na revisão operacional.
 
 ### Como o ArgoCD atualiza workloads
 

@@ -23,15 +23,13 @@ rollback têm como destino `main`. Uma notificação comum só pode alterar
 As tags `sha-<7 primeiros caracteres do commit>` servem para consulta. Os
 overlays e a promoção usam os digests completos.
 
-A raiz e as oito Applications filhas usam `targetRevision: main` e sync manual.
-Não há auto-merge nem acionamento do ArgoCD pelos workflows de release.
-O bootstrap Ansible é responsável pelos AppProjects, namespaces e raiz;
-sincronizar a raiz registra as Applications filhas. Cada filha deve ser
-sincronizada explicitamente depois do merge do PR do seu ambiente.
-
-Ao adotar esses manifests num cluster existente, atualizar a raiz pelo
-bootstrap e sincronizá-la antes de validar o novo comportamento das filhas.
-A remoção do auto-sync no Git só produz efeito no cluster após essa adoção.
+Os manifests de referência usam `targetRevision: main`. A raiz e as
+Applications de produção mantêm sync manual. As quatro Applications de
+homologação usam auto-sync após
+[adoção da política da #210](../argocd/fluxo-argocd.md#adoção-e-ensaio-do-auto-sync-em-homologação).
+Os workflows de release abrem PRs para revisão humana e o ArgoCD acompanha a
+revisão aprovada no Git. A revisão efetiva de produção durante o corte está no
+procedimento de adoção.
 
 ## Configuração dos GitHub Apps e environments
 
@@ -125,9 +123,10 @@ dos seus próprios valores públicos e Secrets de runtime.
 
 ## Homologação e registro de aprovação
 
-Depois do merge do candidato, sincronizar manualmente a Application `*-dev`
-e validar as funcionalidades, a saúde dos workloads e os digests realmente
-executados. Anexar a evidência a uma issue, PR ou execução do GitHub sob IFPBEsp.
+Depois do merge do candidato, aguardar a sincronização automática da
+Application `*-dev` onde a #210 estiver aplicada. Nos ambientes ainda manuais,
+seguir a autorização de sync vigente. Validar as funcionalidades, a saúde dos
+workloads e os digests realmente executados. Anexar a evidência a uma issue, PR ou execução do GitHub sob IFPBEsp.
 Um overlay coincidente no Git comprova intenção; não comprova saúde do cluster.
 
 Executar o workflow **Approve homologated release** na branch padrão da INFRA (`dev`), informando
@@ -154,7 +153,10 @@ commit aprovado e motivo. O workflow lê o registro aprovado já integrado,
 valida seu hash e abre um PR alterando exclusivamente as imagens de
 `overlays/prod`. O corpo referencia o registro aprovado. Não executa build,
 assinatura nem publicação de imagens. Revisar, mesclar e sincronizar a
-Application `*-prod` manualmente. Comparar os digests com os de homologação.
+Application `*-prod` manualmente somente se ela acompanhar a revisão
+que contém a promoção aprovada. Durante o corte, um merge na `main` registra
+a promoção nessa branch, e a reconciliação da revisão operacional segue na #169.
+Comparar os digests implantados com os de homologação.
 
 Os overlays iniciais de produção usam `unpublished` e zero réplicas. Não existe
 digest real de produção antes da primeira promoção. O workflow substitui essa
@@ -178,7 +180,7 @@ Para cada produto, registrar na issue:
 - Publicação real da `main`, commit completo, execução, tag e digests.
 - Scan da imagem final, assinatura e atestações verificadas.
 - Evento recebido, execução da INFRA e PR com o registro candidato.
-- Sync manual e validação funcional em homologação, com digests em execução.
+- Revisão Git sincronizada, saúde, validação funcional e digests em execução em homologação.
 - PR do registro aprovado e sua evidência de homologação.
 - PR de promoção e confirmação dos mesmos digests em produção, sem rebuild.
 - Versão posterior e rollback para uma combinação anterior aprovada.
