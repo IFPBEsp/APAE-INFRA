@@ -18,8 +18,11 @@ O nome do overlay `dev` identifica homologação, não uma branch de origem.
 | `site-comemorativo` | `site-comemorativo` | imagem única |
 
 Todos os PRs de atualização de homologação, registro de aprovação, promoção e
-rollback têm como destino `main`. Uma notificação comum só pode alterar
-`overlays/dev` e o registro candidato; não altera `overlays/prod`.
+rollback têm como destino `main`. Uma notificação comum altera `overlays/dev` e
+o registro candidato por PR; não altera `overlays/prod`. Durante o corte, a
+mesma execução grava os digests verificados em `overlays/cutover` na branch
+`deploy/k3s-cutover-169`, sem PR (veja
+[Produção automática durante o corte](#produção-automática-durante-o-corte)).
 As tags `sha-<7 primeiros caracteres do commit>` servem para consulta. Os
 overlays e a promoção usam os digests completos.
 
@@ -170,6 +173,51 @@ da `main` para aquele overlay de produção. Após revisão e merge do PR de
 rollback, sincronizar manualmente e confirmar os digests em execução.
 O histórico do Git demonstra a configuração anterior, não uma implantação
 bem-sucedida: manter também a evidência da sincronização e da saúde do cluster.
+
+## Produção automática durante o corte
+
+Decisão da squad (#226): um merge na `main` de um produto atualiza a produção
+do corte sem aprovação humana. O Argo CD de produção lê
+`deploy/k3s-cutover-169` com `kubernetes/<produto>/overlays/cutover`.
+
+Na mesma execução do receptor, depois de todas as verificações (HEAD da `main`
+do produto, tag e digest no GHCR, proveniência, SBOM, Cosign e nova conferência
+do HEAD) e da abertura do PR de homologação:
+
+1. O checkout de `deploy/k3s-cutover-169` é feito com o token do App de PRs,
+   sem persistir credenciais.
+2. `scripts/ci/promote_cutover.py` grava `newName: ghcr.io/ifpbesp/<imagem>` e o
+   digest verificado nas regras `images` do overlay `cutover`. Releases
+   conjuntas gravam frontend e backend no mesmo commit.
+3. O `kustomize build` é executado antes e depois. A edição falha e restaura o
+   arquivo se faltar a regra da imagem, se outra imagem mudar ou se algum
+   container do produto continuar com `imagePullPolicy: Never`.
+4. Imediatamente antes do push, o HEAD da `main` do produto é conferido de novo.
+5. O push é feito sem força. Se outra execução avançou a branch, o script busca
+   o novo HEAD, reaplica a edição e tenta outra vez (até três tentativas).
+   Uma nova entrega com os mesmos digests não gera commit.
+
+O commit é autorado pelo bot do App e registra o repositório, o commit de
+origem, os digests e a execução do receptor. Com o sync automático das
+Applications de produto (PR #225), esse commit chega ao cluster sem ação manual.
+
+Pré-requisitos, nesta ordem:
+
+- Remover o patch `local-images.yaml` dos overlays `cutover` e configurar
+  `imagePullSecrets` com credencial de leitura do GHCR (frente k3s/GitOps).
+  Enquanto o patch existir, a promoção falha de propósito, sem commit.
+- Secrets `IMAGE_UPDATER_APP_ID` e `IMAGE_UPDATER_APP_PRIVATE_KEY` válidos no
+  environment `gitops-image-updater` e App instalado no APAE-INFRA com
+  `Contents: write`. A branch do corte não é protegida; se ganhar regras, o App
+  precisa de bypass para push direto.
+- Callers dos produtos chamando o reutilizável em `@main` e notificando a INFRA.
+
+Para interromper a produção automática, desabilite o workflow
+**Dispatch Update Image Overlay** na aba Actions ou desligue o sync automático
+da Application. Para rollback durante o corte, reverta o commit do bot na
+`deploy/k3s-cutover-169`; a próxima entrega da `main` volta a sobrescrever o
+digest. Os registros `releases/approved` e a promoção para `overlays/prod` na
+`main` continuam valendo para o desenho final, depois do corte.
 
 ## Evidências para encerrar a #106
 

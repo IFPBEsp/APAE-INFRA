@@ -8,6 +8,9 @@ com uma imagem. Geral, Atendimento e Gestão Escolar enviam
 `gitops-release-published` com o frontend e o backend da mesma execução.
 O dispatcher chama `update-image-overlay-reusable.yml`, que valida os digests
 e propõe um PR para `main` com o overlay de homologação e o registro candidato.
+Na mesma execução, grava os digests verificados no overlay de produção do corte
+(`kubernetes/<produto>/overlays/cutover` na branch `deploy/k3s-cutover-169`),
+com commit direto e sem aprovação humana, conforme a decisão registrada na #226.
 
 O reutilizável só executa no próprio `IFPBEsp/APAE-INFRA`, na branch padrão
 (`dev` atualmente). A chave do App de PRs fica no environment
@@ -37,6 +40,12 @@ descreve a aprovação e a promoção dos mesmos digests para produção.
    edita seu `kustomization.yaml`, renderiza novamente e verifica o resultado.
 6. Antes de abrir ou atualizar o PR, confere novamente o HEAD da `main` do
    produto e rejeita a atualização se o commit já estiver desatualizado.
+7. Para produção, faz checkout de `deploy/k3s-cutover-169` em `cutover/` e
+   executa `scripts/ci/promote_cutover.py`: grava `newName` do GHCR e o digest,
+   renderiza o overlay antes e depois, exige que só as imagens do produto mudem,
+   recusa `imagePullPolicy: Never` nesses containers, confere o HEAD da `main`
+   do produto mais uma vez e faz push sem força, com até três tentativas se a
+   branch avançar. Frontend e backend entram no mesmo commit.
 
 Os checkouts são separados: a raiz contém a automação na revisão da execução
 (`github.sha`, compartilhada pelo dispatcher e sua chamada local ao reutilizável),
@@ -157,7 +166,7 @@ Use um GitHub App instalado **somente no APAE-INFRA**:
 
 | Permissão do App de PRs | Acesso | Uso |
 | --- | --- | --- |
-| Contents | Read and write | Checkout e branch do PR. |
+| Contents | Read and write | Checkout, branch do PR e commit direto em `deploy/k3s-cutover-169`. |
 | Pull requests | Read and write | Criar/atualizar PR. |
 | Metadata | Read | Permissão implícita. |
 
@@ -213,7 +222,11 @@ configurações administrativas externas ao workflow.
 `source_repository` é uma declaração, não uma prova de identidade. Nem a
 allowlist nem `github.event.sender` comprovam o repositório que produziu a
 imagem. Somente pipelines confiáveis devem possuir a credencial de dispatch.
-O workflow não habilita auto-merge e não faz push na branch de destino.
+O workflow não habilita auto-merge e não faz push em `main` nem em `dev`.
+O único push direto é o da produção do corte, em `deploy/k3s-cutover-169`,
+limitado pelo script ao `kustomization.yaml` do overlay `cutover` do produto.
+A credencial do push vai apenas para o ambiente do processo (`GIT_CONFIG_*`),
+mascarada nos logs e sem gravação em `.git/config`.
 
 ## Integração após a publicação
 
@@ -250,6 +263,11 @@ sem credenciais reais, acesso ao registro ou criação de PRs. Casos cobertos:
   das imagens de outros serviços.
 - Isolamento dos checkouts, acesso à action local sem ela existir na `main` e
   caminhos da atualização e do PR limitados ao overlay em `infra/`.
+- Produção do corte (`tests/test_promote_cutover.py`): commit único com
+  frontend e backend, idempotência, bloqueio por `imagePullPolicy: Never`,
+  commit de origem desatualizado, push recusado com nova tentativa, contratos
+  inválidos sem push e, quando a branch do corte existe no clone, edição dos
+  overlays reais sem publicar nada.
 
 `gitops-workflows-test.yml` roda essa suíte em PRs, com o mesmo instalador de
 Kustomize do fluxo principal e apenas `contents: read`. Não usa secrets de
