@@ -110,6 +110,15 @@ jobs:
             -c "$RUNNER_TEMP/.yamllint.yml" \
             "${files[@]}"
 
+      - name: Set up approved Kustomize
+        if: steps.manifests.outputs.found == 'true' && inputs.kustomize-paths != ''
+        uses: $/.github/actions/setup-kustomize
+
+      - name: Show Kustomize version
+        if: steps.manifests.outputs.found == 'true' && inputs.kustomize-paths != ''
+        shell: bash
+        run: kustomize version
+
       - name: Render Kustomize manifests
         if: steps.manifests.outputs.found == 'true' && inputs.kustomize-paths != ''
         shell: bash
@@ -130,7 +139,7 @@ jobs:
             fi
 
             echo "---" >> "$rendered"
-            kubectl kustomize "$path" >> "$rendered"
+            kustomize build "$path" >> "$rendered"
           done <<< "$KUSTOMIZE_PATHS"
 
           if [[ ! -s "$rendered" ]]; then

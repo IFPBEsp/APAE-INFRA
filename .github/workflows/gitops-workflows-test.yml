@@ -16,11 +16,15 @@ on:
       - 'tests/test_gateway_http_policies.py'
       - 'tests/test_main_image_policy.py'
       - 'tests/test_workflow_tooling.py'
+      - 'tests/test_playwright_workflow.py'
+      - '.github/workflows/reusable-playwright.yml'
+      - '.github/workflows/playwright-smoke.yml'
       - '.github/actionlint.yaml'
       - '.github/tools/commitlint/**'
       - '.github/workflows/commitlint*.yml'
       - '.github/workflows/gitleaks.yml'
       - '.github/workflows/k8s-lint.yml'
+      - '.github/workflows/k8s-lint-reusable.yml'
       - '.github/workflows/workflow-lint.yml'
       - '.github/workflows/gitops-workflows-test.yml'
       - 'tests/test_update_image_overlay.py'
@@ -53,6 +57,9 @@ jobs:
         uses: $/.github/actions/setup-kustomize
       - name: Test GitOps validation and runtime TLS
         shell: bash
+        env:
+          # The Compose/k3s behaviour suite runs in runtime-mode-test.yml.
+          RUNTIME_MODE_TESTS_SKIP: "1"
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/gitops-tests"

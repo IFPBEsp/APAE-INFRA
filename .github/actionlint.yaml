@@ -9,5 +9,5 @@ paths:
       # suportada pelo GitHub. Ignorar apenas as referencias existentes abaixo;
       # tests/test_workflow_tooling.py confere os caminhos e contratos dos callers.
       # Remover quando o actionlint suportar $/ nativamente.
-      - '^reusable workflow call "\$/\.github/workflows/(commitlint-reusable|reusable-gitleaks|k8s-lint-reusable|update-image-overlay-reusable|workflow-lint-reusable|stale-branches-reusable)\.yml" at "uses" is not following the format '
+      - '^reusable workflow call "\$/\.github/workflows/(commitlint-reusable|reusable-gitleaks|reusable-playwright|k8s-lint-reusable|update-image-overlay-reusable|workflow-lint-reusable|stale-branches-reusable)\.yml" at "uses" is not following the format '
       - '^specifying action "\$/\.github/actions/setup-kustomize" in invalid format because ref is missing\.'

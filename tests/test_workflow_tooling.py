@@ -43,6 +43,23 @@ class WorkflowToolingTest(unittest.TestCase):
                                 self.assertIn(name, provided)
         self.assertGreater(references, 0)
 
+    def test_k8s_lint_reuses_approved_kustomize(self):
+        steps = load(ROOT / '.github/workflows/k8s-lint-reusable.yml')['jobs']['lint']['steps']
+        render_condition = "steps.manifests.outputs.found == 'true' && inputs.kustomize-paths != ''"
+        setup = next(step for step in steps if step.get('uses') == '$/.github/actions/setup-kustomize')
+        version = next(step for step in steps if step.get('name') == 'Show Kustomize version')
+        render = next(step for step in steps if step.get('name') == 'Render Kustomize manifests')
+        names = [step.get('name') for step in steps]
+        self.assertEqual(setup.get('if'), render_condition)
+        self.assertEqual(version.get('if'), render_condition)
+        self.assertEqual(version['run'].strip(), 'kustomize version')
+        self.assertIn('kustomize build "$path"', render['run'])
+        self.assertNotIn('kubectl kustomize', render['run'])
+        self.assertLess(names.index('Set up approved Kustomize'), names.index('Render Kustomize manifests'))
+        self.assertLess(names.index('Show Kustomize version'), names.index('Render Kustomize manifests'))
+        env = load(ROOT / '.github/actions/setup-kustomize/action.yml')['runs']['steps'][0]['env']
+        self.assertRegex(env['KUSTOMIZE_SHA256'], r'^[0-9a-f]{64}$')
+
     def test_commitlint_lock_fixes_direct_and_transitive_dependencies(self):
         folder = ROOT / '.github/tools/commitlint'
         manifest = json.loads((folder / 'package.json').read_text())
