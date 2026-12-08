@@ -71,7 +71,7 @@ Observações:
 | --- | --- | --- | --- |
 | 1 | Política, responsáveis, janela e reboot do Ubuntu | Atendido estaticamente | `01-ubuntu.md`, `07-checklist-e-registro.md` |
 | 2 | Evolução do Ubuntu 22.04 planejada conforme o ciclo do estudo | Pendente de decisão | Opções e critérios em `01-ubuntu.md`; decisão cabe ao Tomaz |
-| 3 | Upgrades de k3s e ArgoCD com versões fixadas, compatibilidade e verificações | Atendido estaticamente; dinâmico pendente | `02-k3s-e-argocd.md`, `k3s-upgrade.md`, playbook e guia da #91 |
+| 3 | Upgrades de k3s e ArgoCD com versões fixadas, compatibilidade e verificações | k3s dinâmico parcial no Codespace; ArgoCD pendente | `02-k3s-e-argocd.md`, playbook, `codespace-2026-12-08/` e guia da #91 |
 | 4 | ArgoCD sem duplicar o mecanismo da #91 | Atendido | `02-k3s-e-argocd.md` referencia o guia existente |
 | 5 | Gateway API, Gateway Fabric e cert-manager por GitOps | Atendido estaticamente | `03-gitops-gateway-e-tls.md` |
 | 6 | Mudanças críticas exigem backup e recuperação validados na #108 | Dependência registrada | `README.md`, `04-falhas-e-contingencia.md`; execução pertence à #108 |
@@ -82,36 +82,38 @@ Observações:
 | 11 | Identificação de drift e reaplicação controlada do Ansible | Atendido | `05-retorno-ao-git-e-drift.md` |
 | 12 | Rotação e revogação de credenciais em incidentes | Atendido | `06-credenciais-em-incidentes.md` |
 | 13 | Verificações pós-manutenção de SSH, rede, cluster, ArgoCD, TLS e rotas | Atendido | `07-checklist-e-registro.md` |
-| 14 | Guias atualizados e evidências de prontidão para produção | Parcial | Guias e links atualizados; prontidão depende dos testes dinâmicos |
+| 14 | Guias atualizados e evidências de prontidão para produção | Parcial | Guias atualizados; ensaio Codespace parcial; prontidão de produção ainda depende do restante |
 
-## Testes dinâmicos pendentes
+## Testes dinâmicos
 
-Nenhum item abaixo foi executado. A máquina disponível para esta entrega não
-tem ambiente descartável, Docker ou VM, e não é seguro executar o upgrade na
-produção sem janela e backup validados.
+Em 2026-12-08 foi executado um ensaio parcial no GitHub Codespaces (container
+Ubuntu 22.04 privilegiado com k3s single-node, `snapshotter: native` e
+`secrets-encryption`). Não é a VPS de produção. Logs e resumo em
+[`codespace-2026-12-08/`](./codespace-2026-12-08/).
 
-| Teste | Ambiente necessário | Evidência esperada |
+| Teste | Estado | Evidência |
 | --- | --- | --- |
-| Upgrade do k3s da versão atual para `v1.36.5+k3s1` | VPS/VM descartável com k3s single-node e snapshot | Log do playbook, versão final, nó `Ready`, `k3s-verify` e smoke test |
-| Falha antes da substituição do binário | Ambiente descartável | Playbook falha sem alterar `/usr/local/bin/k3s` |
-| Falha após a substituição com rollback desabilitado | Ambiente descartável | Binário preservado e mensagem de falha sem reinício em loop |
-| Rollback de binário com `k3s_upgrade_binary_rollback=true` | Ambiente descartável | Binário anterior restaurado, serviço ativo e API acessível |
-| Upgrade do ArgoCD pela role existente | Cluster descartável ou homologação | Aplicação saudável, senhas e Applications validadas |
-| Atualização de Gateway API, NGF e cert-manager | Homologação ou cluster descartável | CRDs, Gateway, certificados e rotas validados |
-| Atualização do Ubuntu e reboot | VPS descartável com console | SSH, k3s, ArgoCD e workloads após o reboot |
-| Acesso emergencial sem Actions e sem SSH habitual | VPS descartável e console do provedor | Acesso restaurado e intervenção registrada |
-| Rotação de chave SSH e senha do ArgoCD | Homologação | Credencial nova funciona e antiga é rejeitada |
-| Detecção de drift e reaplicação controlada | Homologação | Drift identificado, revertido e registrado |
-| Restauração de datastore e dados | Depende da #108 | Restauração validada e registrada |
+| Upgrade `v1.35.11+k3s1` → `v1.36.5+k3s1` | Passou no Codespace | `codespace-2026-12-08/03-upgrade-sucesso.log` |
+| Bloqueio de downgrade | Passou no Codespace | `codespace-2026-12-08/01-bloqueio-downgrade.log` |
+| Falha antes da substituição (SHA inválido) | Passou no Codespace | `codespace-2026-12-08/02-falha-antes-substituicao.log` |
+| Falha após substituição sem rollback | Não concluído | Tentativa via iptables no Codespace não ficou limpa |
+| Rollback com `k3s_upgrade_binary_rollback=true` | Não executado | Depende do cenário pós-substituição |
+| Upgrade do ArgoCD pela role existente | Pendente | Homologação ou cluster descartável |
+| Atualização de Gateway API, NGF e cert-manager | Pendente | Homologação ou cluster descartável |
+| Atualização do Ubuntu e reboot | Pendente | VPS descartável com console |
+| Acesso emergencial sem Actions/SSH habitual | Pendente | VPS descartável e console do provedor |
+| Rotação de chave SSH e senha do ArgoCD | Pendente | Homologação |
+| Detecção de drift e reaplicação controlada | Pendente | Homologação |
+| Restauração de datastore e dados | Pendente | Procedimento da #108 |
 
 ## Limitações e riscos
 
 - A decisão sobre Ubuntu 24.04, Ubuntu Pro/ESM ou reconstrução do host continua
   pendente e pertence ao Tomaz. O critério 2 não está concluído.
-- O playbook do k3s foi validado por lint, `--syntax-check` e por um teste
-  local isolado da inicialização do estado; não houve execução em cluster.
-  Erros de comportamento, compatibilidade ou tempo de reinício só aparecem em
-  ambiente controlado.
+- O playbook do k3s foi validado por lint, `--syntax-check`, teste local da
+  inicialização do estado e ensaio parcial em Codespace (upgrade, downgrade e
+  falha pré-substituição). O Codespace usa overlay/Docker aninhado e
+  `snapshotter: native`; não reproduz a VPS nem reboot/console do provedor.
 - O `rescue` restaura o binário apenas com autorização explícita. Se a versão
   nova já tiver migrado o datastore, a restauração do binário pode não ser
   suficiente; esse caso exige o procedimento de restauração da #108.
@@ -123,9 +125,10 @@ produção sem janela e backup validados.
 ## Próximos passos
 
 1. Decidir a evolução do Ubuntu 22.04 e registrar a decisão.
-2. Executar os testes dinâmicos em ambiente descartável ou homologação.
-3. Anexar logs e resultados sanitizados a esta pasta ou à issue #117.
-4. Revisar o PR #181 e manter a issue aberta até a evidência dinâmica ou o
+2. Completar os testes ainda pendentes (rollback pós-substituição, ArgoCD,
+   GitOps de entrada/TLS, Ubuntu/reboot, acesso emergencial, credenciais,
+   drift e restauração) em homologação ou VPS descartável.
+3. Revisar o PR #181 e manter a issue aberta até o restante da evidência ou o
    aceite explícito dos revisores.
 
 ## Referências

@@ -1,0 +1,101 @@
+[WARNING]: Ansible is being run in a world writable directory (/workspaces/APAE-INFRA/ansible), ignoring it as an ansible.cfg source. For more information see https://docs.ansible.com/ansible/devel/reference_appendices/config.html#cfg-in-world-writable-dir
+
+PLAY [Executar upgrade controlado do k3s] **************************************
+
+TASK [Gerar timestamp do upgrade] **********************************************
+ok: [k3s-test]
+
+TASK [Definir caminho do binário temporário] ***********************************
+ok: [k3s-test]
+
+TASK [Exigir confirmação explícita do operador] ********************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "Confirmações operacionais fornecidas."
+}
+
+TASK [Validar variáveis da versão de destino] **********************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Registrar referências da intervenção] ************************************
+ok: [k3s-test] => {
+    "msg": [
+        "Referência da mudança: #117-codespace",
+        "Referência do backup: codespace-ensaio-sem-backup-real",
+        "Versão de destino: v1.35.10+k3s1"
+    ]
+}
+
+TASK [Verificar estado do modo de execução] ************************************
+ok: [k3s-test]
+
+TASK [Ler modo de execução registrado] *****************************************
+ok: [k3s-test]
+
+TASK [Exigir modo cluster quando o estado estiver registrado] ******************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Avisar quando o estado do modo não estiver registrado] *******************
+skipping: [k3s-test]
+
+TASK [Verificar trava da alternância Compose/k3s] ******************************
+ok: [k3s-test]
+
+TASK [Exigir ausência de alternância em andamento] *****************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Verificar existência do binário k3s] *************************************
+ok: [k3s-test]
+
+TASK [Verificar existência do serviço k3s] *************************************
+ok: [k3s-test]
+
+TASK [Exigir instalação existente] *********************************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Consultar versão atualmente instalada] ***********************************
+ok: [k3s-test]
+
+TASK [Extrair versão atualmente instalada] *************************************
+ok: [k3s-test]
+
+TASK [Validar formato da versão instalada] *************************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Separar componentes das versões] *****************************************
+ok: [k3s-test]
+
+TASK [Validar direção e distância do upgrade] **********************************
+[ERROR]: Task failed: Action failed: Destino inválido: não são permitidos downgrade, mudança de major, salto superior a uma minor version ou repetição da versão atual. Faça upgrades sequenciais, uma minor version por vez.
+Origin: /workspaces/APAE-INFRA/ansible/playbooks/k3s-upgrade.yml:172:7
+
+170              | first | map('int') | list }}
+171
+172     - name: Validar direção e distância do upgrade
+          ^ column 7
+
+fatal: [k3s-test]: FAILED! => {
+    "assertion": "k3s_upgrade_target_parts[1] > k3s_upgrade_current_parts[1] or (k3s_upgrade_target_parts[1] == k3s_upgrade_current_parts[1]\n and\n (k3s_upgrade_target_parts[2] > k3s_upgrade_current_parts[2]\n  or\n  (k3s_upgrade_target_parts[2] == k3s_upgrade_current_parts[2]\n   and k3s_upgrade_target_parts[3] >= k3s_upgrade_current_parts[3])))",
+    "changed": false,
+    "evaluated_to": false,
+    "msg": "Destino inválido: não são permitidos downgrade, mudança de major, salto superior a uma minor version ou repetição da versão atual. Faça upgrades sequenciais, uma minor version por vez."
+}
+
+PLAY RECAP *********************************************************************
+k3s-test                   : ok=17   changed=0    unreachable=0    failed=1    skipped=1    rescued=0    ignored=0   
+
