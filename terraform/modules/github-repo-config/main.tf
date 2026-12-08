@@ -31,7 +31,7 @@ locals {
     "blocked"   = { color = "000000", description = "Impedido por dependência externa" }
   }
 
-  all_labels = merge(local.default_labels, var.custom_labels)
+  all_labels = merge(var.manage_default_labels ? local.default_labels : {}, var.custom_labels)
 }
 
 resource "github_issue_label" "labels" {
