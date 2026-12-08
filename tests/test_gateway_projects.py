@@ -39,6 +39,7 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
         self.infra = load('argocd/project-infra.yaml')
         self.gateway = load('argocd/project-gateway.yaml')
         self.cert_manager = load('argocd/project-cert-manager.yaml')
+        self.postgresql = load('argocd/project-postgresql.yaml')
 
     def test_root_can_register_applications_but_cannot_deploy_workloads(self):
         spec = self.infra['spec']
@@ -73,6 +74,7 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
             'nginx-gateway-fabric': self.gateway,
             'nginx-gateway': self.gateway,
             'cert-manager': self.cert_manager,
+            'postgresql': self.postgresql,
         }
         applications = sorted((ROOT / 'argocd/apps/infra').glob('*.yaml'))
         self.assertEqual({path.stem for path in applications}, set(expected_projects))
@@ -203,8 +205,49 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
         tasks = load('ansible/roles/argocd_bootstrap/tasks/bootstrap.yml')
         bootstrap = next(task for task in tasks if 'loop' in task)['loop']
         for project in ('project.yaml', 'project-infra.yaml', 'project-gateway.yaml',
-                        'project-cert-manager.yaml'):
+                        'project-cert-manager.yaml', 'postgresql-bootstrap.yaml',
+                        'project-postgresql.yaml', 'project-sealed-secrets.yaml'):
             self.assertLess(bootstrap.index(project), bootstrap.index('app-of-apps.yaml'))
+        self.assertLess(bootstrap.index('project-sealed-secrets.yaml'),
+                        bootstrap.index('infra/sealed-secrets.yaml'))
+
+    def test_postgresql_requires_tls_for_network_clients(self):
+        overlay = ROOT / 'kubernetes/infra/postgresql/overlays/cluster'
+        rendered = subprocess.check_output(['kustomize', 'build', str(overlay)], text=True)
+        resources = list(yaml.safe_load_all(rendered))
+        statefulset = next(resource for resource in resources if resource['kind'] == 'StatefulSet')
+        pod = statefulset['spec']['template']['spec']
+        postgres = next(container for container in pod['containers'] if container['name'] == 'postgres')
+        self.assertIn('ssl=on', postgres['args'])
+        mount, = [mount for mount in postgres['volumeMounts']
+                  if mount['mountPath'] == '/etc/postgresql/tls']
+        self.assertEqual(mount['name'], 'server-tls')
+        self.assertTrue(mount['readOnly'])
+        self.assertIn(f"ssl_cert_file={mount['mountPath']}/tls.crt", postgres['args'])
+        self.assertIn(f"ssl_key_file={mount['mountPath']}/tls.key", postgres['args'])
+        secrets = {volume['name']: volume['secret'] for volume in pod['volumes'] if 'secret' in volume}
+        self.assertEqual(set(secrets), {'secret', 'server-tls'})
+        self.assertEqual(secrets['server-tls'], {
+            'secretName': 'postgresql-server-tls', 'defaultMode': 0o640,
+        })
+        sealed, = [item for item in resources if item['kind'] == 'SealedSecret'
+                   and item['metadata']['name'] == 'postgresql-server-tls']
+        self.assertEqual(sealed['metadata']['namespace'], statefulset['metadata']['namespace'])
+        self.assertEqual(sealed['spec']['template']['metadata']['name'], secrets['server-tls']['secretName'])
+        self.assertEqual(sealed['spec']['template']['type'], 'kubernetes.io/tls')
+        self.assertEqual(set(sealed['spec']['encryptedData']), {'tls.crt', 'tls.key'})
+
+        auth_volume = next(volume for volume in pod['volumes'] if volume['name'] == 'auth')
+        config = next(resource for resource in resources
+                      if resource['metadata']['name'] == auth_volume['configMap']['name'])
+        rules = [line.split() for line in config['data']['pg_hba.conf'].splitlines()
+                 if line and not line.startswith('#')]
+        self.assertEqual(rules, [
+            ['local', 'all', 'apae_cluster_admin', 'peer', 'map=postgresql'],
+            ['host', 'all', 'apae_cluster_admin', 'all', 'reject'],
+            ['hostssl', 'all', 'all', 'all', 'scram-sha-256'],
+            ['host', 'all', 'all', 'all', 'reject'],
+        ])
 
     def test_public_backend_config_changes_update_the_pod_template(self):
         cases = (
