@@ -17,6 +17,15 @@ Variáveis de ambiente:
   COMMIT_AUTHOR_EMAIL e-mail do autor do commit
   VERIFICATION_RUN    URL da execução do receptor
   GITHUB_OUTPUT       arquivo de outputs do Actions (opcional)
+
+Travas antes do commit (todas falham fechadas):
+  - cada container atualizado precisa de ``imagePullPolicy`` diferente de
+    ``Never`` (o patch ``local-images.yaml`` pode continuar com ``IfNotPresent``);
+  - cada Pod atualizado precisa de ``imagePullSecrets`` com ``ghcr-pull``, no
+    próprio Pod ou no ServiceAccount renderizado pelo overlay;
+  - toda migration presente no commit de origem precisa estar listada em
+    ``migrations-confirmed.txt`` no overlay ``cutover``; senão a promoção fica
+    retida (saída ``held=true``) sem commit.
 """
 
 import json
@@ -40,6 +49,15 @@ REPOSITORIES = {
     "apae-gestao-escolar": "IFPBEsp/APAE-gestao-escolar",
     "site-comemorativo": "IFPBEsp/apae-site-comemorativo",
 }
+# Diretório das migrations no repositório de cada produto.
+MIGRATIONS = {
+    "apae-geral": "apps/api/src/main/resources/db/migration",
+    "apae-atendimento": "backend/atendimento/src/main/resources/db/migration",
+    "apae-gestao-escolar": "api/src/main/resources/db/migration",
+    "site-comemorativo": "prisma/migrations",
+}
+CONFIRMED_MIGRATIONS = "migrations-confirmed.txt"
+PULL_SECRET = "ghcr-pull"
 ALLOWED_BRANCHES = {"deploy/k3s-cutover-169"}
 MAX_ATTEMPTS = 3
 
@@ -81,30 +99,49 @@ def validate_targets(application, targets):
     return result
 
 
+def secret_names(entries):
+    if not isinstance(entries, list):
+        return set()
+    return {entry.get("name") for entry in entries if isinstance(entry, dict)}
+
+
 def workloads(overlay):
+    """Mapeia cada container para (imagem, imagePullPolicy, pull configurado)."""
     rendered = subprocess.check_output(["kustomize", "build", overlay], text=True)
+    documents = [doc for doc in yaml.safe_load_all(rendered) if isinstance(doc, dict)]
+    accounts = {}
+    for document in documents:
+        if document.get("kind") == "ServiceAccount":
+            metadata = document.get("metadata") or {}
+            accounts[(metadata.get("namespace", ""), metadata.get("name", ""))] = secret_names(
+                document.get("imagePullSecrets"))
     found = {}
 
     def visit(value, owner):
         if isinstance(value, dict):
+            pull = None
             for key, child in value.items():
                 if key in ("containers", "initContainers", "ephemeralContainers"):
                     if not isinstance(child, list):
                         fail("Lista de containers invalida.")
+                    if pull is None:
+                        account = value.get("serviceAccountName") or "default"
+                        secrets = secret_names(value.get("imagePullSecrets")) | accounts.get(
+                            (owner[1], account), set())
+                        pull = PULL_SECRET in secrets
                     for container in child:
                         found[(*owner, key, container["name"])] = (
-                            container["image"], container.get("imagePullPolicy", ""))
+                            container["image"], container.get("imagePullPolicy", ""), pull)
                 else:
                     visit(child, owner)
         elif isinstance(value, list):
             for child in value:
                 visit(child, owner)
 
-    for document in yaml.safe_load_all(rendered):
-        if isinstance(document, dict):
-            metadata = document.get("metadata") or {}
-            owner = (document.get("kind", ""), metadata.get("namespace", ""), metadata.get("name", ""))
-            visit(document, owner)
+    for document in documents:
+        metadata = document.get("metadata") or {}
+        owner = (document.get("kind", ""), metadata.get("namespace", ""), metadata.get("name", ""))
+        visit(document, owner)
     return found
 
 
@@ -141,24 +178,29 @@ def apply(application, targets):
             fail("A atualizacao alterou o conjunto de workloads de producao.")
         for image, digest in targets.items():
             expected = f"{image}@{digest}"
-            affected = [key for key, (reference, _) in before.items()
+            affected = [key for key, (reference, _, _) in before.items()
                         if image_name(reference) in {previous_names[image], image}]
             if not affected:
                 fail(f"Imagem ausente nos workloads de producao: {image}")
             for key in affected:
-                reference, policy = after[key]
+                reference, policy, pull = after[key]
                 if reference != expected:
                     fail(f"O Kustomize nao aplicou o digest em producao: {image}")
                 if policy == "Never":
                     fail("O overlay de producao ainda força imagePullPolicy Never; "
-                         "remova o patch de imagens locais antes da promocao automatica.")
+                         "troque para IfNotPresent no patch local-images.yaml do produto "
+                         "antes da promocao automatica.")
+                if not pull:
+                    fail(f"O Pod de {key[2]} nao referencia imagePullSecrets {PULL_SECRET} "
+                         "no proprio spec nem no ServiceAccount renderizado; o k3s nao "
+                         "conseguiria baixar a imagem privada do GHCR.")
         changed_images = {f"{image}@{digest}" for image, digest in targets.items()}
-        for key, (reference, policy) in after.items():
+        for key, (reference, policy, pull) in after.items():
             if reference in changed_images and image_name(before[key][0]) in (
                 set(previous_names.values()) | set(targets)
             ):
                 continue
-            if before[key] != (reference, policy):
+            if before[key] != (reference, policy, pull):
                 fail("A atualizacao alterou imagens de outros servicos.")
     except BaseException:
         path.write_bytes(original_bytes)
@@ -173,6 +215,41 @@ def verify_source_is_main_head(repository, commit):
     ).stdout.strip()
     if not re.fullmatch(r"[a-f0-9]{40}", head) or head != commit:
         fail("O commit da imagem nao e mais o HEAD da main do produto; producao nao foi alterada.")
+
+
+def source_migrations(application, repository, commit):
+    """Lista as migrations do commit de origem pela API (falha fechada)."""
+    directory = MIGRATIONS[application]
+    tree = json.loads(subprocess.run(
+        ["gh", "api", "--method", "GET", f"repos/{repository}/git/trees/{commit}?recursive=1"],
+        check=True, text=True, capture_output=True,
+    ).stdout)
+    if tree.get("truncated"):
+        fail("Arvore do produto truncada pela API; nao foi possivel listar as migrations.")
+    paths = [item["path"] for item in tree.get("tree", []) if isinstance(item, dict)]
+    if directory not in paths:
+        fail(f"Diretorio de migrations ausente no produto ({directory}); revise a regra MIGRATIONS.")
+    prefix = directory + "/"
+    found = set()
+    for item in tree["tree"]:
+        path = item.get("path", "")
+        if item.get("type") != "blob" or not path.startswith(prefix):
+            continue
+        relative = path[len(prefix):]
+        if application == "site-comemorativo":
+            if relative.endswith("/migration.sql"):
+                found.add(relative.rsplit("/", 1)[0])
+        elif relative.endswith(".sql"):
+            found.add(relative)
+    return found
+
+
+def confirmed_migrations(application):
+    path = Path(OVERLAYS[application][0]) / CONFIRMED_MIGRATIONS
+    if not path.is_file():
+        return set()
+    return {line.strip() for line in path.read_text().splitlines()
+            if line.strip() and not line.lstrip().startswith("#")}
 
 
 def write_output(**values):
@@ -212,10 +289,18 @@ def main():
     for attempt in range(1, MAX_ATTEMPTS + 1):
         git("fetch", "--no-tags", "--depth=1", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}")
         git("checkout", "--quiet", "--detach", f"refs/remotes/origin/{branch}")
+        pending = sorted(source_migrations(application, repository, commit)
+                         - confirmed_migrations(application))
+        if pending:
+            print("::warning::Promocao retida: migrations sem confirmacao em producao "
+                  f"({', '.join(pending)}). Execute o Job de migration e registre-as em "
+                  f"{OVERLAYS[application][0]}/{CONFIRMED_MIGRATIONS}.")
+            write_output(commit="", changed="false", held="true")
+            return
         path = apply(application, targets)
         if not git("status", "--porcelain", "--", str(path), capture=True).stdout.strip():
             print("Producao ja usa os digests verificados; nenhum commit necessario.")
-            write_output(commit="", changed="false")
+            write_output(commit="", changed="false", held="false")
             return
         verify_source_is_main_head(repository, commit)
         git("add", "--", str(path))
@@ -231,7 +316,7 @@ def main():
         if pushed.returncode == 0:
             sha = git("rev-parse", "HEAD", capture=True).stdout.strip()
             print(f"Producao atualizada em {branch}: {sha}")
-            write_output(commit=sha, changed="true")
+            write_output(commit=sha, changed="true", held="false")
             return
         print(f"Push recusado (tentativa {attempt}); a branch avancou, reaplicando.", file=sys.stderr)
     fail("Nao foi possivel publicar o commit de producao apos novas tentativas.")
