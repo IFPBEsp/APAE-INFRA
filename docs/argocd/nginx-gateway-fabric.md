@@ -72,6 +72,7 @@ o ajuste deve permanecer nos valores Helm administrados pelo ArgoCD.
   antes da implantação.
 - O acesso ao chart OCI retornou `403` no teste local. A Application usa
   o chart em `charts/nginx-gateway-fabric` do Git oficial, sem depender de OCI.
+- Procedimento de atualização: [manutenção de Gateway API, NGF e cert-manager](../manutencao/03-gitops-gateway-e-tls.md).
 
 ## Revisões Git e descoberta das Applications
 

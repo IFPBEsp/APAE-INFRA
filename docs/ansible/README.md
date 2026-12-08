@@ -16,6 +16,7 @@ listadas no guia.
 
 - [Playbooks e procedimentos operacionais](../../ansible/)
 - [Acesso e verificação do k3s](../../ansible/docs/k3s-access.md)
+- [Upgrade controlado do k3s](../../ansible/docs/k3s-upgrade.md)
 - [Bootstrap e recuperação do ArgoCD](../../ansible/docs/argocd-bootstrap-recovery.md)
 - [Alternância Compose/k3s](../../ansible/docs/runtime-mode.md) e [evidências](../../ansible/docs/runtime-mode-evidence.md)
 - [Estado operacional e etapas do corte](../visao-geral-arquitetura.md#código-integrado-e-evidências-de-operação)

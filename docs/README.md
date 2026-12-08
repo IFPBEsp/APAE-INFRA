@@ -7,6 +7,19 @@
 - [Fluxo Terraform e configuração do GitHub](fluxo-terraform.md)
 - [Observabilidade no IDE.IA e escopo da atualização](visao-geral-arquitetura.md#responsabilidades)
 
+## Operação e manutenção
+
+- [Manutenção controlada e contingência da VPS](manutencao/README.md)
+  - [Atualizações do Ubuntu e evolução do 22.04](manutencao/01-ubuntu.md)
+  - [Manutenção coordenada do k3s e do ArgoCD](manutencao/02-k3s-e-argocd.md)
+  - [Atualizações de Gateway API, NGINX Gateway Fabric e cert-manager](manutencao/03-gitops-gateway-e-tls.md)
+  - [Falha parcial, reversão de configuração e restauração de dados](manutencao/04-falhas-e-contingencia.md)
+  - [Retorno ao Git, drift e reaplicação controlada](manutencao/05-retorno-ao-git-e-drift.md)
+  - [Rotação e revogação de credenciais em incidentes](manutencao/06-credenciais-em-incidentes.md)
+  - [Checklist pós-manutenção e registro de intervenção](manutencao/07-checklist-e-registro.md)
+- [Upgrade controlado do k3s](../ansible/docs/k3s-upgrade.md)
+- [Evidências da issue #117](evidencias/issue-117/README.md)
+
 ## Guias e estudos
 
 - [Estratégia de backup e recuperação da VPS e aplicações](backup/README.md)

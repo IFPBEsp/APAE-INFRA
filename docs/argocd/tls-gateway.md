@@ -190,7 +190,9 @@ Sealed Secrets para segredos declarados no Git. O cert-manager é o responsável
 pelos Secrets de conta ACME e de certificado desta configuração. O Gateway
 referencia apenas o Secret TLS de produção no próprio namespace. Restringir a
 leitura dos Secrets a operadores e workloads autorizados e revisar o RBAC do
-namespace antes da publicação. O Git contém apenas referências aos Secrets.
+namespace antes da publicação. O Git contém apenas referências aos Secrets. O procedimento de atualização
+coordenada está em
+[atualizações de Gateway API, NGF e cert-manager](../manutencao/03-gitops-gateway-e-tls.md).
 
 1. Em falha de emissão ou renovação, conferir DNS, porta 80, `parentRefs`,
    condições de `Issuer` e `Certificate` e eventos de `Order` e `Challenge`.
