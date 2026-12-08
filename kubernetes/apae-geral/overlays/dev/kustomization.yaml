@@ -16,3 +16,7 @@ images:
   newTag: dev
 - name: ghcr.io/ifpbesp/apae-geral-backend
   newTag: dev
+components:
+- ../../components/gateway-access
+patches:
+- path: sem-rota-publica.yaml

@@ -1,0 +1,29 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgresql-product-access
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: postgresql
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: apae-prod
+          podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: [api, atendimento, gestao-escolar-backend, site-comemorativo]
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: apae-prod
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: database-migration
+      ports:
+        - protocol: TCP
+          port: 5432

@@ -1,0 +1,12 @@
+$kind: http-request
+name: API de turmas da Gestão Escolar sem sessão
+order: 7000
+method: GET
+url: '{{app_url}}/gestao-escolar/api/turmas'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test('A API exige uma sessão autenticada', function () {
+        pm.response.to.have.status(401);
+      });

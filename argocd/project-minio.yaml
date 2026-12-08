@@ -1,0 +1,33 @@
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: apae-minio
+  namespace: argocd
+spec:
+  description: Armazenamento de objetos em produção
+  sourceRepos:
+    - https://github.com/IFPBEsp/APAE-INFRA.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: apae-storage
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ConfigMap
+    - group: ""
+      kind: PersistentVolumeClaim
+    - group: ""
+      kind: Service
+    - group: apps
+      kind: Deployment
+    - group: batch
+      kind: Job
+    - group: bitnami.com
+      kind: SealedSecret
+    - group: networking.k8s.io
+      kind: NetworkPolicy
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+  orphanedResources:
+    warn: true

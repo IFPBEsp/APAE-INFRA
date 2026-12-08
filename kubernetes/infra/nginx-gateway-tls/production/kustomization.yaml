@@ -5,6 +5,7 @@ resources:
   - ../staging
   - issuer.yaml
   - certificate.yaml
+  - s3-certificate.yaml
   - http-redirect.yaml
 patches:
   - path: https-listener-patch.yaml
@@ -30,7 +31,7 @@ replacements:
           kind: Gateway
           name: apae-gateway
         fieldPaths:
-          - spec.listeners.[name=https].hostname
+          - spec.listeners.[name=^https$].hostname
       - select:
           kind: HTTPRoute
           name: apae-http-redirect

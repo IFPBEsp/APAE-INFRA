@@ -40,6 +40,7 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
         self.gateway = load('argocd/project-gateway.yaml')
         self.cert_manager = load('argocd/project-cert-manager.yaml')
         self.postgresql = load('argocd/project-postgresql.yaml')
+        self.minio = load('argocd/project-minio.yaml')
 
     def test_root_can_register_applications_but_cannot_deploy_workloads(self):
         spec = self.infra['spec']
@@ -75,6 +76,8 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
             'nginx-gateway': self.gateway,
             'cert-manager': self.cert_manager,
             'postgresql': self.postgresql,
+            'postgresql-access': self.postgresql,
+            'minio': self.minio,
         }
         applications = sorted((ROOT / 'argocd/apps/infra').glob('*.yaml'))
         self.assertEqual({path.stem for path in applications}, set(expected_projects))
@@ -201,12 +204,68 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
                     self.assertEqual(service['spec'].get('type', 'ClusterIP'), 'ClusterIP')
                     self.assertIn(port, {entry['port'] for entry in service['spec']['ports']})
 
+    def test_ingress_policies_only_allow_the_gateway_and_named_frontends(self):
+        project = load('argocd/project.yaml')['spec']
+        self.assertIn({'group': 'networking.k8s.io', 'kind': 'NetworkPolicy'},
+                      project['namespaceResourceWhitelist'])
+        gateway = {
+            'namespaceSelector': {'matchLabels': {
+                'kubernetes.io/metadata.name': 'nginx-gateway',
+            }},
+            'podSelector': {'matchLabels': {
+                'app.kubernetes.io/instance': 'ngf',
+                'app.kubernetes.io/managed-by': 'ngf-nginx',
+                'app.kubernetes.io/name': 'apae-gateway-nginx',
+                'gateway.networking.k8s.io/gateway-name': 'apae-gateway',
+            }},
+        }
+        expected = {
+            'apae-geral': {
+                'apae': (3000, [gateway]),
+                'api': (8080, [{'podSelector': {'matchLabels': {'app': 'apae'}}}]),
+                'management-app': (3000, []),
+            },
+            'apae-atendimento': {
+                'atendimento-app': (3000, [gateway]),
+                'atendimento': (8080, [{'podSelector': {'matchLabels': {'app': 'atendimento-app'}}}]),
+            },
+            'gestao-escolar': {
+                'gestao-escolar-frontend': (3000, [gateway]),
+                'gestao-escolar-backend': (8080, [
+                    gateway, {'podSelector': {'matchLabels': {'app': 'gestao-escolar-frontend'}}},
+                ]),
+            },
+            'site-comemorativo': {'site-comemorativo': (3000, [gateway])},
+        }
+        for environment in ('dev', 'prod'):
+            for product, targets in expected.items():
+                with self.subTest(product=product, environment=environment):
+                    resources = render(f'kubernetes/{product}/overlays/{environment}')
+                    policies = [item for item in resources if item['kind'] == 'NetworkPolicy']
+                    self.assertEqual(len(policies), len(targets))
+                    for policy in policies:
+                        self.assertEqual(policy['metadata']['namespace'], f'apae-{environment}')
+                        self.assertEqual(policy['metadata']['annotations']['argocd.argoproj.io/sync-wave'],
+                                         '-1')
+                        spec = policy['spec']
+                        destination = spec['podSelector']['matchLabels']['app']
+                        port, peers = targets[destination]
+                        self.assertEqual(spec, {
+                            'podSelector': {'matchLabels': {'app': destination}},
+                            'policyTypes': ['Ingress'],
+                            'ingress': [{'from': peers, 'ports': [{'port': port, 'protocol': 'TCP'}]}]
+                            if peers else [],
+                        })
+                    self.assertEqual({policy['spec']['podSelector']['matchLabels']['app'] for policy in policies},
+                                     set(targets))
+
     def test_bootstrap_applies_projects_before_the_root(self):
         tasks = load('ansible/roles/argocd_bootstrap/tasks/bootstrap.yml')
         bootstrap = next(task for task in tasks if 'loop' in task)['loop']
         for project in ('project.yaml', 'project-infra.yaml', 'project-gateway.yaml',
-                        'project-cert-manager.yaml', 'postgresql-bootstrap.yaml',
-                        'project-postgresql.yaml', 'project-sealed-secrets.yaml'):
+                        'project-cert-manager.yaml', 'project-sealed-secrets.yaml',
+                        'postgresql-bootstrap.yaml', 'project-postgresql.yaml',
+                        'project-minio.yaml', 'infra/local-path-retain.yaml'):
             self.assertLess(bootstrap.index(project), bootstrap.index('app-of-apps.yaml'))
         self.assertLess(bootstrap.index('project-sealed-secrets.yaml'),
                         bootstrap.index('infra/sealed-secrets.yaml'))
@@ -248,6 +307,60 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
             ['hostssl', 'all', 'all', 'all', 'scram-sha-256'],
             ['host', 'all', 'all', 'all', 'reject'],
         ])
+
+    def test_production_s3_uses_the_same_public_domain_from_gateway_to_backends(self):
+        hostname = 's3.apaeesperanca.org.br'
+        secret = 'apae-s3-domain-tls'
+        tls_resources = {
+            (item['kind'], item['metadata']['name']): item
+            for item in render('kubernetes/infra/nginx-gateway-tls/production')
+        }
+        gateway = tls_resources['Gateway', 'apae-gateway']
+        listener = next(item for item in gateway['spec']['listeners'] if item['name'] == 'https-s3')
+        self.assertEqual(listener['hostname'], hostname)
+        self.assertEqual(listener['tls']['certificateRefs'], [
+            {'group': '', 'kind': 'Secret', 'name': secret},
+        ])
+        certificate = tls_resources['Certificate', secret]
+        self.assertEqual(certificate['metadata']['namespace'], gateway['metadata']['namespace'])
+        self.assertEqual(certificate['spec']['secretName'], secret)
+        self.assertEqual(certificate['spec']['dnsNames'], [hostname])
+
+        route = next(item for item in render('kubernetes/minio/production')
+                     if item['kind'] == 'HTTPRoute' and item['metadata']['name'] == 'minio-download')
+        self.assertEqual(route['spec']['parentRefs'], [{
+            'name': gateway['metadata']['name'],
+            'namespace': gateway['metadata']['namespace'],
+            'sectionName': listener['name'],
+        }])
+        self.assertEqual(route['spec']['hostnames'], [hostname])
+
+        for product, config_map, key in (
+            ('apae-geral', 'api-config', 'MINIO_PUBLIC_URL'),
+            ('apae-atendimento', 'atendimento-config', 'S3_EXTERNAL_ENDPOINT'),
+        ):
+            with self.subTest(product=product):
+                config = next(item for item in render(f'kubernetes/{product}/overlays/prod')
+                              if item['kind'] == 'ConfigMap' and item['metadata']['name'] == config_map)
+                self.assertEqual(config['data'][key], f'https://{hostname}')
+
+    def test_minio_root_is_limited_to_volume_initialization(self):
+        pod = load('kubernetes/minio/production/deployment.yaml')['spec']['template']['spec']
+        self.assertEqual(pod['securityContext']['runAsUser'], 1000)
+        self.assertTrue(pod['securityContext']['runAsNonRoot'])
+        for container in pod['containers']:
+            security = container['securityContext']
+            self.assertTrue(security.get('runAsNonRoot', True))
+            self.assertNotEqual(security.get('runAsUser', 1000), 0)
+        [init] = pod['initContainers']
+        self.assertEqual(init['name'], 'data-permissions')
+        self.assertEqual(init['volumeMounts'], [{'name': 'data', 'mountPath': '/data'}])
+        security = init['securityContext']
+        self.assertEqual(security['runAsUser'], 0)
+        self.assertFalse(security['allowPrivilegeEscalation'])
+        self.assertFalse(security.get('privileged', False))
+        self.assertTrue(security['readOnlyRootFilesystem'])
+        self.assertEqual(security['capabilities'], {'drop': ['ALL'], 'add': ['CHOWN', 'FOWNER']})
 
     def test_public_backend_config_changes_update_the_pod_template(self):
         cases = (

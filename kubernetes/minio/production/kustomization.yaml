@@ -1,0 +1,26 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: apae-storage
+resources:
+  - deployment.yaml
+  - service.yaml
+  - pvc.yaml
+  - network-policy.yaml
+  - httproute-download.yaml
+  - provision-job.yaml
+  - minio-admin-sealedsecret.yaml
+  - minio-iam-apae-geral-sealedsecret.yaml
+  - minio-iam-apae-atendimento-sealedsecret.yaml
+  - minio-iam-apae-gestao-escolar-sealedsecret.yaml
+configMapGenerator:
+  - name: minio-provision
+    files:
+      - provision.sh
+      - policies/apae-geral.json
+      - policies/apae-atendimento.json
+      - policies/apae-gestao-escolar.json
+images:
+  - name: pgsty/silo
+    newTag: RELEASE.2026-11-12T00-00-00Z
+    digest: sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329

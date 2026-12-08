@@ -21,3 +21,25 @@
       kinds:
         - group: gateway.networking.k8s.io
           kind: HTTPRoute
+- op: add
+  path: /spec/listeners/-
+  value:
+    name: https-s3
+    protocol: HTTPS
+    port: 443
+    hostname: s3.apaeesperanca.org.br
+    tls:
+      mode: Terminate
+      certificateRefs:
+        - group: ""
+          kind: Secret
+          name: apae-s3-domain-tls
+    allowedRoutes:
+      namespaces:
+        from: Selector
+        selector:
+          matchLabels:
+            kubernetes.io/metadata.name: apae-storage
+      kinds:
+        - group: gateway.networking.k8s.io
+          kind: HTTPRoute
