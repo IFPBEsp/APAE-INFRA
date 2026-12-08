@@ -273,3 +273,32 @@ de cada produto à #113 ou à issue correspondente do produto.
    atendem o hostname temporário. Desativar qualquer redirecionamento para o
    domínio novo, restabelecer as origens e callbacks anteriores e validar
    TLS, autenticação e rotas antes de retomar a migração.
+
+### Migração executada em 7 de dezembro de 2026
+
+O Registro.br publica registros `A` para `apaeesperanca.org.br` e
+`s3.apaeesperanca.org.br`, ambos com destino `143.95.170.25`. A raiz
+atende `/apae-geral/`, `/atendimento/`, `/gestao-escolar/` e
+`/site-comemorativo/`. O subdomínio atende a rota pública de downloads
+do MinIO.
+
+Na branch `deploy/k3s-cutover-169`, o cert-manager emitiu os certificados
+`apae-domain-tls` e `apae-s3-domain-tls` antes da troca dos listeners e
+das rotas. A revisão
+[`490ad58`](https://github.com/IFPBEsp/APAE-INFRA/commit/490ad58c8c02bca3745548cc4db6a0dc4585d83e)
+também ajusta a origem, a recuperação de senha e o endpoint do MinIO no
+APAE Geral, além da origem e do endpoint externo do S3 no Atendimento.
+O Argo CD sincronizou somente o Gateway, as rotas e as configurações de
+aplicação afetadas. Banco, workloads de armazenamento e volumes ficaram
+fora da operação.
+
+Os quatro caminhos dos produtos e a verificação de saúde do MinIO
+responderam HTTP 200 com TLS válido. A porta 80 redirecionou para HTTPS.
+Os testes funcionais de login e downloads pré-assinados seguem no
+acompanhamento da #169.
+
+Em caso de regressão, publique uma reversão que restaure a configuração de
+domínio da revisão `046361f` e sincronize seletivamente os recursos do
+corte. Preserve os certificados e registros DNS durante a reversão para
+permitir a retomada. Evite sincronizar o aplicativo inteiro do MinIO,
+pois ele inclui recursos fora do escopo da migração.

@@ -11,7 +11,7 @@
       certificateRefs:
         - group: ""
           kind: Secret
-          name: apae-public-tls
+          name: apae-domain-tls
     allowedRoutes:
       namespaces:
         from: Same
