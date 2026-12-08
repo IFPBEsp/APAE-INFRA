@@ -1,0 +1,26 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: apae-atendimento
+spec:
+  parentRefs:
+    - name: apae-gateway
+      namespace: nginx-gateway
+      sectionName: https
+  hostnames:
+    - apaeesperanca.org.br
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /atendimento
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - Forwarded
+              - X-Forwarded-For
+              - X-Forwarded-Prefix
+      backendRefs:
+        - name: atendimento-app
+          port: 3000

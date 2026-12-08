@@ -14,7 +14,10 @@
           name: apae-domain-tls
     allowedRoutes:
       namespaces:
-        from: Same
+        from: Selector
+        selector:
+          matchLabels:
+            kubernetes.io/metadata.name: apae-prod
       kinds:
         - group: gateway.networking.k8s.io
           kind: HTTPRoute
