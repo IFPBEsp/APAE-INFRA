@@ -40,11 +40,15 @@ descreve a aprovação e a promoção dos mesmos digests para produção.
    edita seu `kustomization.yaml`, renderiza novamente e verifica o resultado.
 6. Antes de abrir ou atualizar o PR, confere novamente o HEAD da `main` do
    produto e rejeita a atualização se o commit já estiver desatualizado.
-7. Para produção, faz checkout de `deploy/k3s-cutover-169` em `cutover/` e
-   executa `scripts/ci/promote_cutover.py`: grava `newName` do GHCR e o digest,
+7. Para produção, somente se o produto estiver em
+   `vars.PRODUCTION_PROMOTION_APPLICATIONS` (vazia por padrão), faz checkout de
+   `deploy/k3s-cutover-169` em `cutover/` e executa
+   `scripts/ci/promote_cutover.py`: retém a promoção se houver migration do
+   commit fora de `migrations-confirmed.txt`, grava `newName` do GHCR e o digest,
    renderiza o overlay antes e depois, exige que só as imagens do produto mudem,
-   recusa `imagePullPolicy: Never` nesses containers, confere o HEAD da `main`
-   do produto mais uma vez e faz push sem força, com até três tentativas se a
+   recusa `imagePullPolicy: Never` nesses containers (aceita `IfNotPresent`
+   e `Always`), exige `imagePullSecrets: ghcr-pull` no Pod ou no ServiceAccount,
+   confere o HEAD da `main` do produto mais uma vez e faz push sem força, com até três tentativas se a
    branch avançar. Frontend e backend entram no mesmo commit.
 
 Os checkouts são separados: a raiz contém a automação na revisão da execução
@@ -265,6 +269,10 @@ sem credenciais reais, acesso ao registro ou criação de PRs. Casos cobertos:
   caminhos da atualização e do PR limitados ao overlay em `infra/`.
 - Produção do corte (`tests/test_promote_cutover.py`): commit único com
   frontend e backend, idempotência, bloqueio por `imagePullPolicy: Never`,
+  aceite de `IfNotPresent` com o patch local mantido, bloqueio sem
+  `imagePullSecrets` (vazio ou ServiceAccount `default`), aceite pelo
+  ServiceAccount, retenção por migration não confirmada, chave de ativação
+  desligada por padrão,
   commit de origem desatualizado, push recusado com nova tentativa, contratos
   inválidos sem push e, quando a branch do corte existe no clone, edição dos
   overlays reais sem publicar nada.
