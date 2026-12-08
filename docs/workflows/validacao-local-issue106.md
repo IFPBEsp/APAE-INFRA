@@ -267,13 +267,90 @@ Para fechar a #208/#209 ainda e necessario, nesta ordem:
    registrar execucao bem-sucedida de validacao, scan, publicacao, assinatura,
    SBOM e proveniencia; conferir tag `sha-<commit>` e digests. Geral, Atendimento
    e Gestao devem registrar frontend/backend do mesmo commit e run.
-4. Conferir dispatch, verificacao de origem e PR de candidato; revisar os
-   digests do overlay `dev`, fazer merge aprovado e guardar evidencias
-   funcionais com os digests realmente executados em homologacao. Para o
-   ensaio da #210, comprovar que o Argo CD aplicou a revisao automaticamente.
-5. Executar aprovacao humana e integrar o registro aprovado; pedir a promocao
-   explicita, revisar e integrar o PR de `prod`, sincronizar manualmente e
-   conferir os mesmos digests. Registrar rollback validado em trabalho futuro.
+4. Conferir o dispatch, a verificacao de origem e o PR de candidato. Revisar
+   o overlay `dev`, integrar o PR aprovado e executar o ensaio de rejeicao
+   descrito abaixo com o candidato atual como referencia.
+5. Ativar as replicas acordadas para o ensaio e coletar as evidencias de
+   homologacao descritas abaixo. Para a #210, registrar se o Argo CD aplicou
+   automaticamente a revisao esperada.
+6. Integrar o registro de aprovacao, revisar e integrar o PR de promocao.
+   Comparar os digests na `main` com os homologados antes do sync manual
+   de producao. Registrar rollback validado em trabalho futuro.
+
+### Ensaio de rejeicao de uma notificacao obsoleta
+
+1. Escolher um produto com duas publicacoes reais e validas na `main`. Usar
+   o evento original da publicacao anterior e verificar que o commit de origem
+   e ancestral do HEAD atual da `main` do produto e diferente dele. Guardar
+   o corpo do evento da publicacao anterior, com os digests e os metadados
+   originais. O Site usa
+   `gitops-image-published`; os demais usam `gitops-release-published`.
+2. Antes do reenvio, registrar os dois commits do produto, o link da publicacao
+   anterior, o link do PR de homologacao vigente, o commit da `main` da Infra
+   e o arquivo `releases/candidates/<produto>/<commit-atual>.json` com seus
+   digests. Registrar o estado dos PRs de atualizacao desse produto, incluindo
+   o SHA da branch do PR vigente, se houver um aberto. Fazer a verificacao em
+   uma janela sem outro dispatch para o mesmo produto.
+3. Reenviar uma vez o evento anterior usando o App de dispatch do produto na
+   janela acordada. Registrar o link da execucao receptora na Infra. Confirmar
+   que a execucao chegou a verificacao do commit da `main` e rejeitou o SHA
+   antigo antes da etapa de criar ou atualizar PR. O log deve indicar que
+   o commit da imagem deixou de ser o commit atual da `main`. Falha de
+   permissao ou de formato nao comprova a rejeicao por commit obsoleto.
+4. Comparar o antes e o depois: sem PR novo, sem alteracao de SHA em PR aberto,
+   sem registro para o commit obsoleto criado pelo ensaio e sem alteracao no
+   candidato vigente ou no overlay `dev`. Anexar a comparacao e o link da
+   execucao a #209. Se o evento abrir um PR ou alterar o candidato, interromper
+   a promocao e registrar a falha.
+
+### Evidencias de homologacao e promocao por digest
+
+1. Os quatro overlays `dev` declaravam zero replicas na revisao auditada.
+   Antes do ensaio, combinar com os responsaveis quais Deployments de cada
+   produto serao ativados em `apae-dev` e quantas replicas de cada um devem
+   ficar prontas. Registrar o contexto do cluster, o namespace, os nomes dos
+   Deployments, a quantidade acordada e o commit da Infra aplicado pelo
+   Argo CD. Usar o overlay versionado da janela de homologacao, incluindo a
+   revisao aprovada que define essas replicas. Um Deployment com zero replicas
+   nao comprova a execucao de uma imagem.
+2. Depois do sync, confirmar que cada Deployment entrou em operacao com a
+   quantidade acordada de replicas prontas. Para cada Pod da revisao atual,
+   coletar o nome, o no, o container, a imagem declarada no Pod, o `imageID`
+   informado pelo runtime e o estado de prontidao. Consultar apenas os Pods
+   do Deployment e da revisao que entraram no ensaio. Exemplo de coleta com
+   o seletor da ReplicaSet atual:
+
+   ```bash
+   set -euo pipefail
+   kubectl --context "$contexto" -n apae-dev rollout status \
+     "deployment/$deployment" --timeout=180s
+   kubectl --context "$contexto" -n apae-dev get "deployment/$deployment" -o json |
+     jq '{desejadas: .spec.replicas, prontas: (.status.readyReplicas // 0)}'
+   kubectl --context "$contexto" -n apae-dev get pods -l "$seletor" -o json |
+     jq -er '.items[] | . as $pod | (.status.containerStatuses // [])[] |
+       . as $container |
+       [$pod.metadata.name, $pod.spec.nodeName, .name,
+        ($pod.spec.containers[] | select(.name == $container.name) | .image),
+        .imageID, .ready] | @tsv'
+   ```
+
+3. Conferir cada imagem declarada com o digest do candidato e comprovar pelo
+   `imageID` que a imagem foi executada. Se o digest do candidato apontar
+   para um indice OCI e o runtime informar o digest da imagem da plataforma,
+   anexar a resolucao do indice para o sistema e a arquitetura do no. Se o
+   runtime informar apenas o ID de configuracao, conferir esse ID no
+   manifesto da plataforma. Registrar o vinculo entre os identificadores
+   antes de aceitar a evidencia. Anexar os resultados funcionais e a coleta
+   de todos os componentes previstos, incluindo o par frontend/backend
+   quando aplicavel.
+4. Apos o merge do PR de promocao, registrar o SHA integrado na `main` da
+   Infra e renderizar `kubernetes/<diretorio-do-produto>/overlays/prod` nesse
+   SHA com `kustomize build`. Comparar, por container, os digests renderizados
+   com o registro aprovado e os digests comprovados nos Pods de homologacao.
+   Os quatro produtos ja rodam em producao no k3s. Essa comparacao deve
+   anteceder o sync manual, que segue a janela de producao acordada. Anexar
+   a #209 os links da homologacao, da aprovacao e do merge de promocao, com
+   a comparacao por componente. Se os digests divergirem, nao sincronizar.
 
 Nao foi feita publicacao real nem alteracao de codigo de produto/infra nesta
 auditoria; a unica alteracao local e este registro de evidencias.
