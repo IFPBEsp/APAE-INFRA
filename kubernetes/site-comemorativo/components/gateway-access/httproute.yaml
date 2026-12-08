@@ -24,3 +24,22 @@ spec:
       backendRefs:
         - name: site-comemorativo
           port: 3000
+    - matches:
+        - path:
+            type: Exact
+            value: /
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /site-comemorativo
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - Forwarded
+              - X-Forwarded-For
+              - X-Forwarded-Prefix
+      backendRefs:
+        - name: site-comemorativo
+          port: 3000
