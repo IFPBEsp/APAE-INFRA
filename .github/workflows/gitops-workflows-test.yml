@@ -37,6 +37,8 @@ on:
       - 'tests/test_ansible_apply_plan.py'
       - 'ansible/scripts/apply-plan.sh'
       - '.github/actions/setup-kustomize/**'
+      - 'scripts/cutover/**'
+      - 'tests/test_ghcr_pull_cutover.py'
 
 permissions:
   contents: read

@@ -38,6 +38,7 @@ jobs:
         kubernetes/gestao-escolar/overlays/cutover
         kubernetes/site-comemorativo/overlays/cutover
         kubernetes/infra
+        kubernetes/infra/ghcr-pull/production
         kubernetes/infra/postgresql/base
         kubernetes/infra/postgresql/overlays/cluster
         kubernetes/infra/postgresql/overlays/client-trust
