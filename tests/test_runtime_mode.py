@@ -67,6 +67,8 @@ REQUIRED = os.environ.get("RUNTIME_MODE_TESTS_REQUIRED") == "1"
 
 
 def skip_reason():
+    if not REQUIRED and os.environ.get("RUNTIME_MODE_TESTS_SKIP") == "1":
+        return "suíte de alternância executada no workflow dedicado"
     if ANSIBLE_PLAYBOOK is None:
         return "ansible-playbook não encontrado"
     if not os.access(LOCK_PARENT, os.W_OK):

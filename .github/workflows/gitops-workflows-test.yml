@@ -48,6 +48,9 @@ jobs:
         uses: $/.github/actions/setup-kustomize
       - name: Test GitOps validation and runtime TLS
         shell: bash
+        env:
+          # The Compose/k3s behaviour suite runs in runtime-mode-test.yml.
+          RUNTIME_MODE_TESTS_SKIP: "1"
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/gitops-tests"
