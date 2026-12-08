@@ -20,3 +20,9 @@ crash.*.log
 # Ansible
 ansible/.collections/
 ansible/.cache/
+
+# Playwright - fixture do smoke test do workflow reutilizavel
+tests/fixtures/playwright-smoke/node_modules/
+tests/fixtures/playwright-smoke/playwright-report/
+tests/fixtures/playwright-smoke/test-results/
+tests/fixtures/playwright-smoke/playwright-blob-report/
