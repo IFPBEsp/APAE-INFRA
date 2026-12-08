@@ -50,9 +50,14 @@ on:
         value: ${{ jobs.update-image.outputs.pull-request-url || jobs.update-release.outputs.pull-request-url }}
 
     secrets:
-      # IMAGE_UPDATER_APP_ID e IMAGE_UPDATER_APP_PRIVATE_KEY vêm do environment
-      # gitops-image-updater dos jobs. Não declarar aqui: um secret declarado e
-      # não repassado pelo caller chega vazio e encobre o secret do environment.
+      IMAGE_UPDATER_APP_ID:
+        description: "ID do App de PRs no environment gitops-image-updater"
+        required: true
+
+      IMAGE_UPDATER_APP_PRIVATE_KEY:
+        description: "Chave do App de PRs no environment gitops-image-updater"
+        required: true
+
       GHCR_READ_USERNAME:
         description: "Usuário do PAT opcional para leitura de imagens privadas"
         required: false

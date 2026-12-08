@@ -153,6 +153,8 @@ jobs:
       source-commit: ${{ needs.validate-payload.outputs.source-commit }}
 
     secrets:
+      IMAGE_UPDATER_APP_ID: ${{ secrets.IMAGE_UPDATER_APP_ID }}
+      IMAGE_UPDATER_APP_PRIVATE_KEY: ${{ secrets.IMAGE_UPDATER_APP_PRIVATE_KEY }}
       GHCR_READ_USERNAME: ${{ secrets.GHCR_READ_USERNAME }}
       GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
 
@@ -354,5 +356,7 @@ jobs:
       release-json: ${{ needs.validate-release.outputs.release-json }}
 
     secrets:
+      IMAGE_UPDATER_APP_ID: ${{ secrets.IMAGE_UPDATER_APP_ID }}
+      IMAGE_UPDATER_APP_PRIVATE_KEY: ${{ secrets.IMAGE_UPDATER_APP_PRIVATE_KEY }}
       GHCR_READ_USERNAME: ${{ secrets.GHCR_READ_USERNAME }}
       GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
