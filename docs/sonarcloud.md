@@ -55,13 +55,13 @@ Repositórios com mais de uma aplicação devem ter **um projeto SonarCloud dist
 
 | Repositório | Aplicação | Diretório | Stack | Project Key Sugerida |
 | --- | --- | --- | --- | --- |
-| `IFPBEsp/APAE` | Backend API | `apps/api` | Java 21 / Maven | `IFPBEsp_APAE_api` |
-| `IFPBEsp/APAE` | Frontend Web | `apps/apae` | Node 22 / TS | `IFPBEsp_APAE_frontend` |
-| `IFPBEsp/APAE-gestao-escolar` | Backend | Subdiretório backend | Java / Maven | `IFPBEsp_APAE-gestao-escolar_backend` |
-| `IFPBEsp/APAE-gestao-escolar` | Frontend | Subdiretório frontend | Node / TS | `IFPBEsp_APAE-gestao-escolar_frontend` |
-| `IFPBEsp/APAE-atendimento` | Backend | `backend/atendimento` | Java / Maven | `IFPBEsp_APAE-atendimento_backend` |
-| `IFPBEsp/APAE-atendimento` | Frontend | `frontend/atendimento-app` | Node / TS | `IFPBEsp_APAE-atendimento_frontend` |
-| `IFPBEsp/apae-site-comemorativo` | Portal / Frontend | `.` | Node 22 / TS | `IFPBEsp_apae-site-comemorativo` |
+| `IFPBEsp/APAE` | Backend API | `apps/api` | Java 21 / Maven | `apae-geral-backend` |
+| `IFPBEsp/APAE` | Frontend Web | `apps/apae` | Node 22 / TS | `apae-geral-frontend` |
+| `IFPBEsp/APAE-gestao-escolar` | Backend | Subdiretório backend | Java / Maven | `apae-gestao-escolar-backend` |
+| `IFPBEsp/APAE-gestao-escolar` | Frontend | Subdiretório frontend | Node / TS | `apae-gestao-escolar-frontend` |
+| `IFPBEsp/APAE-atendimento` | Backend | `backend/atendimento` | Java / Maven | `apae-atendimento-backend` |
+| `IFPBEsp/APAE-atendimento` | Frontend | `frontend/atendimento-app` | Node / TS | `apae-atendimento-frontend` |
+| `IFPBEsp/apae-site-comemorativo` | Portal / Frontend | `.` | Node 22 / TS | `apae-site-comemorativo` |
 
 *(Caso um repositório adote chaves geradas automaticamente pelo SonarCloud no formato `<org>_<projeto>`, basta informar a chave exata gerada no input `project-key` do workflow chamador.)*
 
@@ -157,13 +157,13 @@ Para extrair as taxas exatas de cobertura (`coverage`, `line_coverage`, `branch_
 
 ```bash
 projects=(
-  "IFPBEsp_APAE_api"
-  "IFPBEsp_APAE_frontend"
-  "IFPBEsp_APAE-gestao-escolar_backend"
-  "IFPBEsp_APAE-gestao-escolar_frontend"
-  "IFPBEsp_APAE-atendimento_backend"
-  "IFPBEsp_APAE-atendimento_frontend"
-  "IFPBEsp_apae-site-comemorativo"
+  "apae-geral-backend"
+  "apae-geral-frontend"
+  "apae-gestao-escolar-backend"
+  "apae-gestao-escolar-frontend"
+  "apae-atendimento-backend"
+  "apae-atendimento-frontend"
+  "apae-site-comemorativo"
 )
 
 for key in "${projects[@]}"; do
