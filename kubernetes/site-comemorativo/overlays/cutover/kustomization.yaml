@@ -6,7 +6,7 @@ resources:
 images:
 - name: ghcr.io/ifpbesp/apae-site-comemorativo
   newName: docker.io/apae-local/apae-site-comemorativo
-  digest: sha256:d77937ee568ee28f027fb2088832060a9f5c6382aafa4688b79b940a17071a21
+  digest: sha256:efc87a8f0a860cb3a8bd097b6aec4e35a641aa3539a993bbbf09927016224f46
 replicas:
 - name: site-comemorativo
   count: 1
