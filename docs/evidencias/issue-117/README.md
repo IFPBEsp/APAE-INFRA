@@ -43,9 +43,9 @@ execução controlada ou o aceite explícito dos revisores.
 | NGINX Gateway Fabric | `2.8.1` no commit `ed383f6aaa256a3e0b75c89f6d6e9f75fbe5faa3` | `argocd/apps/infra/nginx-gateway-fabric.yaml` |
 | cert-manager | `v1.21.3` | `argocd/apps/infra/cert-manager.yaml` |
 
-## Validações estáticas executadas
+## Validações executadas
 
-Executadas em 2026-12-08, sem acesso à VPS e sem executar o upgrade.
+Executadas em 2026-12-08, sem acesso à VPS e sem executar o upgrade em cluster.
 
 | Validação | Resultado |
 | --- | --- |
@@ -53,6 +53,7 @@ Executadas em 2026-12-08, sem acesso à VPS e sem executar o upgrade.
 | `ansible/scripts/validate.sh all` — `yamllint` | OK |
 | `ansible/scripts/validate.sh all` — `ansible-lint` | `Passed: 0 failure(s), 0 warning(s) in 70 files processed` |
 | `ansible/scripts/validate.sh all` — `ansible-playbook --syntax-check` | Todos os playbooks do inventário passaram, incluindo `k3s-upgrade.yml` |
+| Teste local isolado da inicialização do estado do upgrade | Passou após separar a geração do timestamp da definição do caminho temporário |
 | Links relativos dos documentos novos e alterados | Sem links quebrados |
 | Conferência das versões declaradas | Coincide com os arquivos versionados |
 
@@ -107,7 +108,8 @@ produção sem janela e backup validados.
 
 - A decisão sobre Ubuntu 24.04, Ubuntu Pro/ESM ou reconstrução do host continua
   pendente e pertence ao Tomaz. O critério 2 não está concluído.
-- O playbook do k3s foi validado por lint e `--syntax-check`, não por execução.
+- O playbook do k3s foi validado por lint, `--syntax-check` e por um teste
+  local isolado da inicialização do estado; não houve execução em cluster.
   Erros de comportamento, compatibilidade ou tempo de reinício só aparecem em
   ambiente controlado.
 - O `rescue` restaura o binário apenas com autorização explícita. Se a versão

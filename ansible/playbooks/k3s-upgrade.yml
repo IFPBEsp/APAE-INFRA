@@ -37,11 +37,14 @@
     k3s_upgrade_binary_rollback: false
 
   tasks:
-    - name: Inicializar estado do upgrade
+    - name: Gerar timestamp do upgrade
       ansible.builtin.set_fact:
         k3s_upgrade_timestamp: "{{ lookup('pipe', 'date -u +%Y%m%dT%H%M%SZ') }}"
-        k3s_upgrade_staged_path: "/usr/local/bin/k3s.upgrade-{{ k3s_upgrade_timestamp }}"
         k3s_upgrade_binary_replaced: false
+
+    - name: Definir caminho do binário temporário
+      ansible.builtin.set_fact:
+        k3s_upgrade_staged_path: "/usr/local/bin/k3s.upgrade-{{ k3s_upgrade_timestamp }}"
 
     - name: Exigir confirmação explícita do operador
       ansible.builtin.assert:
