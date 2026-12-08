@@ -42,6 +42,9 @@ Para garantir governança compartilhada entre infraestrutura e qualidade:
   - **QA:** administração de **Quality Gates**, **Quality Profiles**, regras de análise e definição dos critérios de aprovação/cobertura das sprints.
 - Registre no próprio controle de membros do SonarCloud (ou equipe GitHub sincronizada) quais usuários/grupos possuem o papel **Administer Organization** e **Administer Quality Gates**, evitando dependência de uma única conta pessoal.
 
+> [!IMPORTANT]
+> **Atenção para próximas equipes (handoff):** a cada troca de semestre ou entrada de novos membros nas squads de **DevOps** e **QA**, valide em **Administration > Members / Permissions** no SonarCloud se as novas lideranças receberam acesso administrativo e remova acessos antigos que não atuam mais no projeto.
+
 ---
 
 ## 3. Projetos, Monorepo e Desativação da Análise Automática
@@ -100,7 +103,7 @@ Seguindo [Boas Práticas — Gestão de Segredos e Credenciais](boas-praticas/02
 Para repositórios públicos no SonarCloud:
 
 - Repositórios públicos open-source contam com análise ilimitada de linhas de código, análise de branches e decoração de PR sem custo.
-- No plano **OSS / Free para projetos públicos**, caso a organização tenha criação de Quality Gates customizadas habilitada, a squad de QA pode definir uma Quality Gate específica para a APAE. Caso a conta esteja restrita ao plano Free padrão sem permissão de criação de Quality Gates customizadas, utiliza-se a Quality Gate padrão **`Sonar way`**, registrando essa decisão no projeto.
+- **Decisão adotada (Plano Free):** no plano gratuito do SonarCloud não é possível criar ou customizar Quality Gates. Por esse motivo, adota-se oficialmente a Quality Gate padrão **`Sonar way`** em todos os projetos da organização.
 - A Quality Gate **`Sonar way`** já implementa a metodologia **Clean as You Code**, avaliando estritamente **New Code** (código alterado/adicionado no PR ou período):
   - Cobertura em código novo >= **80%**
   - Linhas duplicadas em código novo <= **3%**
@@ -185,5 +188,6 @@ A arquitetura parametrizada garante transição direta quando o servidor self-ho
    - Remover ou definir `organization: ""`;
    - Ajustar `project-key` apenas se as chaves no servidor self-hosted forem diferentes.
 4. Desinstalar ou desativar a integração dos repositórios na organização `ifpbesp` do SonarCloud após validar a primeira execução estável no self-hosted.
+5. **Quality Gate customizada:** diferentemente do plano Free do SonarCloud, a instância self-hosted permite à squad de QA criar e customizar Quality Gates específicas para os projetos da APAE.
 
 Nenhuma lógica de build, cobertura ou espera de Quality Gate dos workflows reutilizáveis no `APAE-INFRA` precisa ser reescrita para essa transição.
