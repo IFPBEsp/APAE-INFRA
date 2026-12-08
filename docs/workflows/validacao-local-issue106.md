@@ -202,6 +202,24 @@ ainda registram pedidos de mudanca anteriores aos commits mais recentes:
 A verificacao de origem, o acesso ao GHCR e o dispatch dependem das execucoes
 em `main`. O sucesso dos checks de PR nao cobre essas etapas.
 
+A tabela acima fica como registro da auditoria. O estado posterior esta na
+atualizacao abaixo.
+
+#### Atualizacao em 08/12/2026, depois dos merges
+
+Consulta somente de leitura as APIs de PRs e de Actions, feita no fim do dia.
+Os quatro PRs de integracao foram mesclados em 08/12/2026.
+
+| Produto | Merge | Publicacao na `main` | Notificacao e INFRA | Comprovado | Falta |
+| --- | --- | --- | --- | --- | --- |
+| Site | #72 na `main` | Run [48084397141](https://github.com/IFPBEsp/apae-site-comemorativo/actions/runs/48084397141) no commit `daac20e`: validacao, build/scan e promocao da imagem com sucesso. Runs anteriores no mesmo dia falharam, por exemplo [48075513090](https://github.com/IFPBEsp/apae-site-comemorativo/actions/runs/48075513090) | Notify com sucesso. Receptor [48090133943](https://github.com/IFPBEsp/APAE-INFRA/actions/runs/48090133943) com sucesso, depois de duas falhas em `Generate GitHub App token` ([48076378568](https://github.com/IFPBEsp/APAE-INFRA/actions/runs/48076378568), [48085676714](https://github.com/IFPBEsp/APAE-INFRA/actions/runs/48085676714)). Candidato integrado na `main` pelo [#223](https://github.com/IFPBEsp/APAE-INFRA/pull/223) (`abd5fe9`): `releases/candidates/site-comemorativo/daac20e43939ea2efd7b2c0e7fe78d783477ed0d.json` | Publicacao, dispatch, verificacao de origem e PR de candidato | Ensaio de rejeicao, homologacao com replicas ativas, aprovacao, promocao e comparacao com a producao |
+| Gestao Escolar | #496 em `dev`, promovido a `main` (`49321f2`) | Run [48074279208](https://github.com/IFPBEsp/APAE-gestao-escolar/actions/runs/48074279208): validacoes de backend e frontend com sucesso; backend construido, escaneado e promovido; frontend falhou em `Build and push by digest` (`npm run build` com codigo 1) | `Prepare complete release candidate` e `Notify APAE-INFRA - complete release` pulados; sem dispatch nem candidato na INFRA | Publicacao do backend | Corrigir o build do frontend, publicar os dois componentes do mesmo commit e repetir dispatch e candidato |
+| Geral | #1097 em `dev` | Sem run de publicacao na `main`; HEAD da `main` ainda em `0c03816` (03/12/2026) | Sem dispatch | Checks do PR | Promover `dev` para `main` e registrar a primeira publicacao conjunta |
+| Atendimento | #488 em `dev` | Sem run de publicacao na `main`; HEAD da `main` ainda em `5718171` (04/12/2026) | Sem dispatch | Checks do PR | Promover `dev` para `main` e registrar a primeira publicacao conjunta |
+
+Somente o Site tem candidato real na INFRA. Os passos 3 a 6 abaixo continuam
+pendentes para os quatro produtos; no Site, comecam pelo ensaio de rejeicao.
+
 ### Environments e credenciais
 
 Os nomes e policies foram lidos sem revelar valores:
@@ -274,8 +292,9 @@ Para fechar a #208/#209 ainda e necessario, nesta ordem:
    homologacao descritas abaixo. Para a #210, registrar se o Argo CD aplicou
    automaticamente a revisao esperada.
 6. Integrar o registro de aprovacao, revisar e integrar o PR de promocao.
-   Comparar os digests na `main` com os homologados antes do sync manual
-   de producao. Registrar rollback validado em trabalho futuro.
+   Conferir o `targetRevision` e o `path` da Application de producao e
+   comparar os digests na `main` com os homologados antes do sync manual de
+   producao. Registrar rollback validado em trabalho futuro.
 
 ### Ensaio de rejeicao de uma notificacao obsoleta
 
@@ -343,7 +362,27 @@ Para fechar a #208/#209 ainda e necessario, nesta ordem:
    antes de aceitar a evidencia. Anexar os resultados funcionais e a coleta
    de todos os componentes previstos, incluindo o par frontend/backend
    quando aplicavel.
-4. Apos o merge do PR de promocao, registrar o SHA integrado na `main` da
+4. Antes de qualquer sync de producao, conferir para onde a Application do
+   produto aponta. Durante o corte (#169), as Applications de producao leem
+   `deploy/k3s-cutover-169` e `kubernetes/<diretorio-do-produto>/overlays/cutover`,
+   e nao a `main` com `overlays/prod`. Nesse estado, o sync manual nao aplica a
+   promocao registrada na `main`.
+
+   ```bash
+   set -euo pipefail
+   for app in apae-geral-prod apae-atendimento-prod gestao-escolar-prod site-comemorativo-prod; do
+     kubectl --context "$contexto" -n argocd get "application/$app" -o json |
+       jq -r '[.metadata.name, .spec.source.repoURL, .spec.source.targetRevision,
+               .spec.source.path, .status.sync.revision] | @tsv'
+   done
+   ```
+
+   Registrar a saida. So seguir para a comparacao e o sync se a Application
+   apontar para `main` e `kubernetes/<diretorio-do-produto>/overlays/prod`.
+   Se ainda apontar para a branch do corte, a evidencia de producao e o digest
+   gravado em `overlays/cutover` nessa branch, comparado da mesma forma no
+   passo seguinte; registrar qual das duas fontes foi usada.
+5. Apos o merge do PR de promocao, registrar o SHA integrado na `main` da
    Infra e renderizar `kubernetes/<diretorio-do-produto>/overlays/prod` nesse
    SHA com `kustomize build`. Comparar, por container, os digests renderizados
    com o registro aprovado e os digests comprovados nos Pods de homologacao.
