@@ -4,7 +4,6 @@ namespace: apae-dev
 resources:
 - ../../base
 - api-sealedsecret.yaml
-- httproute.yaml
 replicas:
 - name: apae
   count: 0

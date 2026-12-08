@@ -8,12 +8,19 @@ spec:
       namespace: nginx-gateway
       sectionName: https
   hostnames:
-    - apae-143-95-170-25.sslip.io
+    - apaeesperanca.org.br
   rules:
     - matches:
         - path:
             type: PathPrefix
             value: /apae-geral
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - Forwarded
+              - X-Forwarded-For
+              - X-Forwarded-Prefix
       backendRefs:
         - name: apae
           port: 3000
