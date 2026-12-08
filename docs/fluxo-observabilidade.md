@@ -1,5 +1,7 @@
 # Fluxo de observabilidade
 
+> O [ADR 007](adr/007-observabilidade-no-servidor-ideia.md) define a hospedagem da stack completa no IDE.IA. A topologia abaixo registra o desenho anterior. A [#191](https://github.com/IFPBEsp/APAE-INFRA/issues/191) acompanha a atualização deste guia e dos diagramas.
+
 Este documento descreve, em nível conceitual, como a stack de observabilidade (Prometheus, Loki, Grafana) é organizada: de onde vêm as métricas, de onde vêm os logs, como são coletados/agregados, e como o Grafana consome essas fontes para dashboards e alertas.
 
 ## Visão geral
@@ -78,7 +80,7 @@ A stack roda em um **namespace único, `monitoring`**. Para o tamanho atual do a
 
 ### Impacto no AppProject
 
-O `AppProject` `apae` ([fluxo do ArgoCD](argocd/fluxo-argocd.md#appproject-governança-compartilhada)) hoje só permite como destino os namespaces `apae-*` e `argocd`, e só libera o recurso cluster-scoped `Namespace`. Sem ajustes, o sync da stack de observabilidade falharia. É necessário:
+O `AppProject` `apae` ([fluxo do ArgoCD](argocd/fluxo-argocd.md#appprojects-governança-e-isolamento)) hoje só permite como destino os namespaces `apae-*` e `argocd`, e só libera o recurso cluster-scoped `Namespace`. Sem ajustes, o sync da stack de observabilidade falharia. É necessário:
 
 - adicionar o namespace `monitoring` em `destinations`;
 - avaliar e liberar em `clusterResourceWhitelist` os recursos cluster-scoped exigidos pelo Prometheus Operator, como `CustomResourceDefinition`, `ClusterRole` e `ClusterRoleBinding`.
