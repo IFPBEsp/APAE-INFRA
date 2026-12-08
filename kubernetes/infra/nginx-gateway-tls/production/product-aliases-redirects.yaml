@@ -13,11 +13,14 @@ spec:
   hostnames:
     - apae-geral.apaeesperanca.org.br
   rules:
-    - filters:
+    - matches:
+        - path:
+            type: Exact
+            value: /
+      filters:
         - type: RequestRedirect
           requestRedirect:
             scheme: https
-            hostname: apaeesperanca.org.br
             port: 443
             statusCode: 302
             path:
@@ -38,11 +41,14 @@ spec:
   hostnames:
     - atendimento.apaeesperanca.org.br
   rules:
-    - filters:
+    - matches:
+        - path:
+            type: Exact
+            value: /
+      filters:
         - type: RequestRedirect
           requestRedirect:
             scheme: https
-            hostname: apaeesperanca.org.br
             port: 443
             statusCode: 302
             path:
@@ -63,11 +69,14 @@ spec:
   hostnames:
     - gestao-escolar.apaeesperanca.org.br
   rules:
-    - filters:
+    - matches:
+        - path:
+            type: Exact
+            value: /
+      filters:
         - type: RequestRedirect
           requestRedirect:
             scheme: https
-            hostname: apaeesperanca.org.br
             port: 443
             statusCode: 302
             path:
@@ -98,3 +107,24 @@ spec:
             path:
               type: ReplaceFullPath
               replaceFullPath: /
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: apae-product-subdomains-http
+  namespace: nginx-gateway
+spec:
+  parentRefs:
+    - name: apae-gateway
+      sectionName: http
+  hostnames:
+    - apae-geral.apaeesperanca.org.br
+    - atendimento.apaeesperanca.org.br
+    - gestao-escolar.apaeesperanca.org.br
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            port: 443
+            statusCode: 302

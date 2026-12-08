@@ -7,8 +7,12 @@ spec:
     - name: apae-gateway
       namespace: nginx-gateway
       sectionName: https
+    - name: apae-gateway
+      namespace: nginx-gateway
+      sectionName: https-atendimento
   hostnames:
     - apaeesperanca.org.br
+    - atendimento.apaeesperanca.org.br
   rules:
     - matches:
         - path:

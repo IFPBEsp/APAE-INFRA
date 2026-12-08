@@ -58,7 +58,14 @@
           name: apae-product-aliases-tls
     allowedRoutes:
       namespaces:
-        from: Same
+        from: Selector
+        selector:
+          matchExpressions:
+            - key: kubernetes.io/metadata.name
+              operator: In
+              values:
+                - nginx-gateway
+                - apae-prod
       kinds:
         - group: gateway.networking.k8s.io
           kind: HTTPRoute
@@ -77,7 +84,14 @@
           name: apae-product-aliases-tls
     allowedRoutes:
       namespaces:
-        from: Same
+        from: Selector
+        selector:
+          matchExpressions:
+            - key: kubernetes.io/metadata.name
+              operator: In
+              values:
+                - nginx-gateway
+                - apae-prod
       kinds:
         - group: gateway.networking.k8s.io
           kind: HTTPRoute
@@ -96,7 +110,14 @@
           name: apae-product-aliases-tls
     allowedRoutes:
       namespaces:
-        from: Same
+        from: Selector
+        selector:
+          matchExpressions:
+            - key: kubernetes.io/metadata.name
+              operator: In
+              values:
+                - nginx-gateway
+                - apae-prod
       kinds:
         - group: gateway.networking.k8s.io
           kind: HTTPRoute

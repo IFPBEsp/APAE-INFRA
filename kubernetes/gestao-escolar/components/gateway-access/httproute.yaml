@@ -7,8 +7,12 @@ spec:
     - name: apae-gateway
       namespace: nginx-gateway
       sectionName: https
+    - name: apae-gateway
+      namespace: nginx-gateway
+      sectionName: https-gestao-escolar
   hostnames:
     - apaeesperanca.org.br
+    - gestao-escolar.apaeesperanca.org.br
   rules:
     - matches:
         - path:
