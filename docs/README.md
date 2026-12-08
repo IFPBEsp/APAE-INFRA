@@ -26,6 +26,7 @@
 - [Matriz de rede e segurança do Gateway](seguranca-gateway/matriz-comunicacao-cluster.md)
 - [Hostname temporário, operação TLS e migração de domínio](argocd/tls-gateway.md)
 - [Rotas dos produtos, matriz e validação no hostname compartilhado](argocd/rotas-produtos.md)
+- [Políticas HTTP do Gateway e validação de tráfego](argocd/politicas-http-gateway.md)
 - [Publicação pela main dos produtos](workflows/publicacao-main-produtos.md)
 - [Homologação, promoção e rollback de releases](workflows/releases-gitops.md)
 - [Fluxo de comunicação entre repositórios](fluxo-comunicacao-repositorios.md)

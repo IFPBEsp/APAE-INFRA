@@ -18,6 +18,7 @@ jobs:
     with:
       manifests-path: "kubernetes"
       ignore-missing-schemas: true
+      nginx-gateway-policy-schemas: true
       kustomize-paths: |
         kubernetes/apae-atendimento/base
         kubernetes/apae-geral/base
@@ -34,6 +35,11 @@ jobs:
         kubernetes/infra
         kubernetes/infra/nginx-gateway-tls/staging
         kubernetes/infra/nginx-gateway-tls/production
+        kubernetes/infra/nginx-http-policies
+        kubernetes/infra/nginx-http-policies/atendimento
+        kubernetes/infra/nginx-http-policies/production
+        kubernetes/infra/nginx-http-policies/production/atendimento
+        kubernetes/infra/nginx-http-policies/rate-limit
         kubernetes/sealed-secrets/base
 
   argocd:
