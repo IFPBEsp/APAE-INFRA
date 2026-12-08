@@ -127,3 +127,142 @@ A issue #106 permanece aberta: callers na `main` dos produtos, environments,
 configuracao de frontend e validacao com imagens reais, homologacao, promocao e
 rollback continuam dependentes das evidencias listadas acima. O PR esta aberto
 para revisao, sem depender do estado Draft para representar essas pendencias.
+
+## Auditoria de integracao das issues #208 e #209 em 08/12/2026
+
+Esta atualizacao foi feita em uma worktree local baseada em `dev`, sem editar
+worktrees de produto, acessar o cluster, executar dispatch/build de release,
+alterar ambientes ou Apps, abrir PR, comentar, aprovar, fazer merge ou push.
+Valores de secrets nao foram consultados.
+
+### Repositorios e refs consultadas
+
+| Repositorio | `main` | `dev` | Branch padrao |
+| --- | --- | --- | --- |
+| `IFPBEsp/APAE` | `0c03816` | `c8d508f` | `dev` |
+| `IFPBEsp/APAE-atendimento` | `5718171` | `bb2cad6` | `dev` |
+| `IFPBEsp/APAE-gestao-escolar` | `5f8175a` | `a366f49` | `dev` |
+| `IFPBEsp/apae-site-comemorativo` | `e371e9c` | inexistente | `main` |
+| `IFPBEsp/APAE-INFRA` | `de19e7a` | `6d41132` | `dev` |
+
+As branches `main` e `dev` da INFRA contem as mesmas versoes dos workflows
+publisher, receptor, aprovacao, promocao e rollback; nao ha arquivos em
+`releases/` em nenhuma delas. A issue #208 continua aberta. A issue #209 exige
+publicacoes reais e evidencias externas; nao pode ser concluida pela suite
+local.
+
+### Falhas e pull requests de publicacao
+
+Os workflows vigentes nos produtos ainda nao integram a publicacao GitOps:
+Geral, Atendimento e Gestao Escolar disparam em `dev`, chamam o publisher da
+INFRA por `@dev` e omitem `attestations: write`; o Site dispara em `main` e
+`dev`, usa `@dev` e tambem omite essa permissao. O publisher reutilizavel exige
+`attestations: write` no job que cria as atestacoes. Como o token nao pode
+ganhar permissoes na chamada, os callers precisam declara-la. Os runs recentes
+de publicacao observados terminam como `startup_failure` e nao criam jobs; a
+API de Actions nao forneceu detalhe interno suficiente para atribuir uma
+mensagem de erro especifica. Referencias: Geral run
+[47842165626](https://github.com/IFPBEsp/APAE/actions/runs/47842165626),
+Atendimento run [47684931690](https://github.com/IFPBEsp/APAE-atendimento/actions/runs/47684931690),
+Gestao Escolar run [47671129694](https://github.com/IFPBEsp/APAE-gestao-escolar/actions/runs/47671129694)
+e Site run [47187687412](https://github.com/IFPBEsp/apae-site-comemorativo/actions/runs/47187687412).
+Essa limitacao de permissoes de workflows reutilizaveis esta descrita na
+[documentacao do GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations).
+
+Os PRs completos ja implementam a correcao necessaria; nao foi criada uma
+segunda serie de callers. Todos usam `@main`, concedem `contents: read`,
+`packages: write`, `id-token: write` e `attestations: write` aos jobs de
+publicacao, ligam a publicacao as validacoes e somente notificam depois da
+combinacao de imagens estar pronta:
+
+| Produto | PR de integracao | Estado atual |
+| --- | --- | --- |
+| Geral | [APAE #1097](https://github.com/IFPBEsp/APAE/pull/1097) | Aberto, `CHANGES_REQUESTED`; checks de validacao passaram; build/publicacao/notify foram pulados porque o head e branch de PR, nao `main` |
+| Atendimento | [Atendimento #488](https://github.com/IFPBEsp/APAE-atendimento/pull/488) | Aberto, `CHANGES_REQUESTED`; validacoes passaram; publicacao/notify foram pulados |
+| Gestao Escolar | [Gestao #496](https://github.com/IFPBEsp/APAE-gestao-escolar/pull/496) | Aberto, `CHANGES_REQUESTED`; validacoes passaram; publicacao/notify foram pulados |
+| Site | [Site #72](https://github.com/IFPBEsp/apae-site-comemorativo/pull/72) | Aberto, `CHANGES_REQUESTED`; validacoes passaram; publicacao/notify foram pulados |
+
+Os PRs menores #1092, #483, #491 e #67 sobrepoem parte da troca de ref, mas
+nao substituem os PRs completos de integracao. Os merges da INFRA #133 e #147
+ja estao presentes em `main`, entao a dependencia historica apontada nos
+reviews dos PRs de produto foi satisfeita. Permanecem revisoes humanas abertas:
+o #1097 tambem precisa trocar `NEXT_PUBLIC_API_URL` relativo por `API_URL` nas
+duas rotas de servidor de registro anual; o #488 inclui mudanca no Dockerfile
+de teste MinIO contestada no review; os #496 e #72 incluem alteracoes de lint,
+tipagem, testes e dependencias de aplicacao cuja separacao ainda foi pedida
+em review. Isso nao se resolve alterando o workflow de publicacao e requer
+decisao dos revisores dos produtos.
+
+### Environments e credenciais
+
+Os nomes e policies foram lidos sem revelar valores:
+
+| Local | Environment | Branch de deploy | Material configurado |
+| --- | --- | --- | --- |
+| Geral | `gitops-dispatch` | `main` | variavel `GITOPS_DISPATCH_APP_ID`, secret `GITOPS_DISPATCH_APP_PRIVATE_KEY` |
+| Atendimento | `gitops-dispatch` | `main` | mesmos nomes |
+| Gestao Escolar | `apae-gitops-dispatcher` | `main` | mesmos nomes; manter este nome que ja existe |
+| Site | `gitops-dispatch` | `main` | mesmos nomes |
+| INFRA | `gitops-image-updater` | `dev` | `IMAGE_UPDATER_APP_ID`, `IMAGE_UPDATER_APP_PRIVATE_KEY` |
+| INFRA | `release-approval` | `dev` | App de PRs; um revisor, auto-revisao proibida |
+| INFRA | `production-promotion` | `dev` | App de PRs; um revisor, auto-revisao proibida |
+
+Os dois environments protegidos tambem permitem bypass por administradores.
+Os nomes presentes nao comprovam validade do App, permissao de instalacao nem
+que o App de dispatch tem `contents: write` na INFRA.
+
+A listagem da API de pacotes da organizacao retornou HTTP 403 por falta de
+`read:packages`; a consulta anonima ao GHCR retornou HTTP 401 para as sete
+imagens esperadas. O environment `gitops-image-updater` nao tem os secrets
+opcionais `GHCR_READ_USERNAME` e `GHCR_READ_TOKEN`, portanto o receptor depende
+do `GITHUB_TOKEN` da INFRA. O acesso real desse token aos pacotes nao
+pode ser confirmado daqui.
+
+### Receptor, stale, aprovacao e promocao
+
+O receptor em `update-image-overlay-dispatch.yml` aceita os tipos de evento
+documentados. `update-image-overlay-reusable.yml` verifica commit atual da
+`main`, origem autenticada, digest/tag e integridade da versao; rejeita release
+incompleta, evita substituir candidato do mesmo commit por digests diferentes
+e abre PR apenas para `main`, com overlay `dev` e registro candidato. Os testes
+de `test_update_image_overlay.py` e `test_main_image_policy.py` cobrem casos
+stale, imagem/digest, proveniencia e falhas fechadas.
+
+`approve-release.yml` exige candidato integrado, overlay correspondente,
+digests e evidencia de homologacao; seu workflow depende do environment com
+revisor. `promote-release.yml` exige registro de aprovacao integrado e
+consistente e altera apenas os digests do overlay `prod`; nao faz build nem
+publicacao. Rollback tambem usa registro aprovado e exige o conjunto de
+digests anterior no historico de `main`. Nenhuma execucao `repository_dispatch`
+foi encontrada na API de Actions da INFRA (0 runs), e nao ha candidatos ou
+aprovacoes em `releases/`.
+
+### Validacao local e bloqueios de aceite
+
+Na worktree de `origin/dev`,
+`python3 -m unittest discover -s tests -v` passou: 148 testes, 21 skips
+previstos. `actionlint` nao esta instalado neste ambiente e nao foi executado.
+Os testes locais simulam GHCR, Actions e API; nao comprovam permissao de leitura
+do pacote, atestacao real, GitHub App, abertura de PR ou implantacao.
+
+Para fechar a #208/#209 ainda e necessario, nesta ordem:
+
+1. Revisar e integrar os quatro PRs de caller; resolver cada `CHANGES_REQUESTED`
+   e garantir que a correcao do Geral use `API_URL` nas chamadas server-side.
+2. Confirmar com a equipe administradora o acesso real dos Apps e do
+   `GITHUB_TOKEN` da INFRA aos pacotes; se necessario, provisionar a
+   leitura de GHCR pelo mecanismo aprovado, sem compartilhar a chave do App de
+   PRs com os produtos.
+3. Depois das aprovacoes, fazer push normal na `main` de cada produto e
+   registrar execucao bem-sucedida de validacao, scan, publicacao, assinatura,
+   SBOM e proveniencia; conferir tag `sha-<commit>` e digests. Geral, Atendimento
+   e Gestao devem registrar frontend/backend do mesmo commit e run.
+4. Conferir dispatch, verificacao de origem e PR de candidato; revisar os
+   digests do overlay `dev`, fazer merge aprovado, sincronizar manualmente e
+   guardar evidencias funcionais com os digests realmente executados.
+5. Executar aprovacao humana e integrar o registro aprovado; pedir a promocao
+   explicita, revisar e integrar o PR de `prod`, sincronizar manualmente e
+   conferir os mesmos digests. Registrar rollback validado em trabalho futuro.
+
+Nao foi feita publicacao real nem alteracao de codigo de produto/infra nesta
+auditoria; a unica alteracao local e este registro de evidencias.
