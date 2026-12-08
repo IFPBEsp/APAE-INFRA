@@ -68,7 +68,7 @@ Os overlays podem definir:
 - Imagens e versões utilizadas;
 - Configurações específicas do ambiente.
 
-A #92 entrega os overlays `dev`. A #106 utiliza esse nome para homologação e acrescenta `prod`, no namespace `apae-prod`. Ambos acompanham a `main` e utilizam sync manual. As Applications da #106 estão em `argocd/apps/dev/` e `argocd/apps/prod/`.
+A #92 entrega os overlays `dev`. A #106 utiliza esse nome para homologação e acrescenta `prod`, no namespace `apae-prod`. Os manifests de referência acompanham a `main`. A #210 habilita o sync automático somente em homologação após [adoção da política](../docs/argocd/fluxo-argocd.md#adoção-e-ensaio-do-auto-sync-em-homologação). Produção segue com sync manual. As Applications da #106 estão em `argocd/apps/dev/` e `argocd/apps/prod/`.
 
 ## Ambiente de desenvolvimento
 
