@@ -180,8 +180,8 @@ jobs:
             exit 1
           fi
 
-          if [[ "$effective_host_url" != https://* && "$effective_host_url" != http://* ]]; then
-            echo "::error::sonar-host-url deve iniciar com https:// ou http://."
+          if [[ "$effective_host_url" != https://* ]]; then
+            echo "::error::sonar-host-url deve iniciar com https://."
             exit 1
           fi
 
@@ -245,11 +245,11 @@ jobs:
         if: steps.validate.outputs.pkg-manager == 'pnpm' && steps.validate.outputs.root-has-pnpm-package-manager == 'true'
         uses: pnpm/action-setup@41ff72655975bd51cab0327fa583b6e92b6d3061 # v4.2.0
 
-      - name: Install pnpm (latest)
+      - name: Install pnpm (pinned)
         if: steps.validate.outputs.pkg-manager == 'pnpm' && steps.validate.outputs.root-has-pnpm-package-manager != 'true'
         uses: pnpm/action-setup@41ff72655975bd51cab0327fa583b6e92b6d3061 # v4.2.0
         with:
-          version: latest
+          version: "10"
 
       - name: Install dependencies (pnpm)
         if: steps.validate.outputs.pkg-manager == 'pnpm'
@@ -257,11 +257,7 @@ jobs:
         working-directory: ${{ steps.validate.outputs.install-dir }}
         run: |
           set -euo pipefail
-          if [[ -f "pnpm-workspace.yaml" ]] && grep -qE '^(allowBuilds|onlyBuiltDependencies|neverBuiltDependencies):' pnpm-workspace.yaml; then
-            pnpm install --frozen-lockfile
-          else
-            pnpm install --frozen-lockfile --dangerously-allow-all-builds
-          fi
+          pnpm install --frozen-lockfile
 
       - name: Install dependencies (npm)
         if: steps.validate.outputs.pkg-manager != 'pnpm'
@@ -336,12 +332,14 @@ jobs:
           EXCLUSIONS: ${{ inputs.exclusions }}
           COVERAGE_EXCLUSIONS: ${{ inputs.coverage-exclusions }}
           COVERAGE_REPORT_PATH: ${{ inputs.coverage-report-path }}
+          RUN_TESTS: ${{ inputs.run-tests }}
           QUALITY_GATE_TIMEOUT: ${{ inputs.quality-gate-timeout }}
         run: |
           set -euo pipefail
 
           python3 - <<'PY'
           import os
+          import sys
           from pathlib import Path
 
           def quote_arg(flag: str) -> str:
@@ -369,9 +367,15 @@ jobs:
               args.append(f"-Dsonar.coverage.exclusions={cov_exclusions}")
 
           cov_path = os.environ.get("COVERAGE_REPORT_PATH", "").strip()
+          run_tests = os.environ.get("RUN_TESTS", "").strip().lower() == "true"
           if cov_path:
               if Path(cov_path).is_file():
                   args.append(f"-Dsonar.javascript.lcov.reportPaths={cov_path}")
+              elif run_tests:
+                  print(
+                      f"::error::Relatório LCOV não encontrado em {cov_path} com run-tests ativo."
+                  )
+                  sys.exit(1)
               else:
                   print(
                       f"::warning::Relatório LCOV não encontrado em {cov_path}. "

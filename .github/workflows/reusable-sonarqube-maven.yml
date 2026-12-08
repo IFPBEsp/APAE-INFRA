@@ -188,8 +188,8 @@ jobs:
             exit 1
           fi
 
-          if [[ "$effective_host_url" != https://* && "$effective_host_url" != http://* ]]; then
-            echo "::error::sonar-host-url deve iniciar com https:// ou http://."
+          if [[ "$effective_host_url" != https://* ]]; then
+            echo "::error::sonar-host-url deve iniciar com https://."
             exit 1
           fi
 
@@ -304,14 +304,15 @@ jobs:
           if [[ -n "${COVERAGE_REPORT_PATH//[[:space:]]/}" ]]; then
             if [[ ! -f "$COVERAGE_REPORT_PATH" ]]; then
               echo "::notice::Relatório JaCoCo não encontrado em $COVERAGE_REPORT_PATH; tentando gerar com jacoco:report."
-              "$mvn_cmd" -B jacoco:report || true
+              "$mvn_cmd" -B jacoco:report
             fi
 
             if [[ -f "$COVERAGE_REPORT_PATH" ]]; then
               resolved_report_path="$(pwd)/${COVERAGE_REPORT_PATH}"
               sonar_args+=("-Dsonar.coverage.jacoco.xmlReportPaths=${resolved_report_path}")
             else
-              echo "::warning::Relatório JaCoCo não encontrado em $COVERAGE_REPORT_PATH. A análise seguirá sem relatório de cobertura."
+              echo "::error::Relatório JaCoCo não encontrado em $COVERAGE_REPORT_PATH após execução dos testes/jacoco:report."
+              exit 1
             fi
           fi
 
