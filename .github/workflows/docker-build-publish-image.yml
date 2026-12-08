@@ -263,6 +263,9 @@ jobs:
     name: Promote approved image
     needs: build-and-scan
     runs-on: ubuntu-latest
+    concurrency:
+      group: ghcr-publish-${{ inputs.image-name }}
+      cancel-in-progress: false
 
     permissions:
       contents: read
@@ -442,7 +445,7 @@ jobs:
           fi
 
           spdx_version="$(jq -er '.spdxVersion' "$SBOM_PATH")"
-          if [[ ! "$spdx_version" =~ ^SPDX-[0-9]+\.[0-9]+$ ]]; then
+          if [[ "$spdx_version" != "SPDX-2.3" ]]; then
             echo "::error::Versão SPDX inválida no SBOM: $spdx_version"
             exit 1
           fi
@@ -455,7 +458,7 @@ jobs:
 
           {
             echo "path=$SBOM_PATH"
-            echo "predicate-type=https://spdx.dev/Document/v${spdx_version#SPDX-}"
+            echo "predicate-type=https://spdx.dev/Document/v2.3"
             echo "package-count=$package_count"
           } >> "$GITHUB_OUTPUT"
 
@@ -511,13 +514,62 @@ jobs:
           set -euo pipefail
 
           # github.workflow_ref aponta para o workflow do caller; o certificado
-          # identifica este workflow reutilizável, chamado por @main ou por SHA.
+          # identifica este workflow reutilizável, chamado por @main.
           cosign verify "${IMAGE}@${DIGEST}" \
-            --certificate-identity-regexp='^https://github\.com/IFPBEsp/APAE-INFRA/\.github/workflows/docker-build-publish-image\.yml@(refs/heads/main|[0-9a-f]{40})$' \
+            --certificate-identity='https://github.com/IFPBEsp/APAE-INFRA/.github/workflows/docker-build-publish-image.yml@refs/heads/main' \
             --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
             --certificate-github-workflow-repository="$SOURCE_REPOSITORY" \
             --certificate-github-workflow-ref="$SOURCE_REF" \
             --certificate-github-workflow-sha="$SOURCE_COMMIT"
+
+      - name: Check commit tag before promotion
+        id: commit-tag
+        shell: bash
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          DIGEST: ${{ steps.candidate.outputs.digest }}
+          COMMIT_SHA: ${{ github.sha }}
+          REGISTRY_USERNAME: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          repository="${IMAGE#ghcr.io/}"
+          tag="sha-${COMMIT_SHA:0:7}"
+          bearer="$(curl --fail --silent --show-error --max-time 30 \
+            --user "${REGISTRY_USERNAME}:${REGISTRY_TOKEN}" \
+            --get --data-urlencode 'service=ghcr.io' \
+            --data-urlencode "scope=repository:${repository}:pull" \
+            https://ghcr.io/token | jq -er '(.token // .access_token) | select(type == "string" and length > 0)')"
+
+          # Compare os bytes do índice/manifest inteiro, sem negociação por plataforma.
+          accept='application/vnd.oci.image.index.v1+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.docker.distribution.manifest.v2+json'
+          manifest="$RUNNER_TEMP/commit-tag-manifest.json"
+          status="$(curl --silent --show-error --max-time 30 --max-filesize 8388608 \
+            --header "Authorization: Bearer ${bearer}" --header "Accept: ${accept}" \
+            --output "$manifest" --write-out '%{http_code}' \
+            "https://ghcr.io/v2/${repository}/manifests/${tag}")"
+
+          case "$status" in
+            200)
+              checksum="$(sha256sum "$manifest")"
+              if [[ "sha256:${checksum%% *}" != "$DIGEST" ]]; then
+                echo "::error::A tag ${tag} já aponta para outro digest no GHCR."
+                exit 1
+              fi
+              echo "existing-ref=${IMAGE}:${tag}" >> "$GITHUB_OUTPUT"
+              ;;
+            404)
+              if ! jq -e '.errors | length > 0 and all(.[]; .code == "MANIFEST_UNKNOWN")' "$manifest" > /dev/null; then
+                echo "::error::O GHCR não confirmou a ausência da tag ${tag}."
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::Não foi possível verificar a tag ${tag} no GHCR (HTTP ${status})."
+              exit 1
+              ;;
+          esac
 
       - name: Recheck main before promotion
         shell: bash
@@ -546,13 +598,14 @@ jobs:
           IMAGE: ${{ steps.image.outputs.name }}
           DIGEST: ${{ steps.candidate.outputs.digest }}
           TAGS: ${{ steps.meta.outputs.tags }}
+          EXISTING_COMMIT_REF: ${{ steps.commit-tag.outputs.existing-ref }}
         run: |
           set -euo pipefail
 
           tag_args=()
 
           while IFS= read -r tag; do
-            [[ -z "$tag" ]] && continue
+            [[ -z "$tag" || "$tag" == "$EXISTING_COMMIT_REF" ]] && continue
             tag_args+=(--tag "$tag")
           done <<< "$TAGS"
 

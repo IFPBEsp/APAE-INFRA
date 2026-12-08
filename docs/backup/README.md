@@ -1,5 +1,7 @@
 # Estratégia de backup e recuperação
 
+O [ADR 009](../adr/009-backup-e-recuperacao-fora-da-vps.md) resume a estratégia proposta e aponta as decisões que aguardam aprovação.
+
 **Issue:** [#107](https://github.com/IFPBEsp/APAE-INFRA/issues/107). **Status:** proposta para revisão do time. **Data de referência:** 05/11/2026. Nenhum backup, restauração ou acesso à VPS foi executado nesta entrega documental.
 
 ## Leitura e artefatos

@@ -1,8 +1,11 @@
-# ADR — Estratégia GitOps para Terraform e ArgoCD
+# ADR 002 — Estratégia GitOps para Terraform e ArgoCD
 
-- **Status:** Proposto para aprovação do time
-- **Issue:** #59; delimitação para HostGator na #86
-- **Data:** 23/09/2026
+## Status
+
+- **Status** — Proposto
+- **Data do registro** — 2026-09-23
+- **Aprovação** — Sem aprovação da decisão registrada.
+- **Evidência** — a [revisão do PR #61](https://github.com/IFPBEsp/APAE-INFRA/pull/61#pullrequestreview-5423095000) aprovou a inclusão do estudo, que registra a arquitetura como proposta.
 
 ## Atualização proposta — issue #86, 17/10/2026
 
@@ -83,7 +86,7 @@ Permanece como fonte da verdade dos dois domínios.
 6. Terraform e ArgoCD não devem possuir ownership simultâneo sobre o mesmo recurso.
 7. Infraestrutura complementar poderá ser reavaliada futuramente para Operator/Crossplane.
 
-## Justificativa
+## Motivação
 
 A alternativa escolhida:
 
@@ -99,7 +102,9 @@ A alternativa escolhida:
 
 Terraform Operator e Crossplane são tecnicamente válidos, mas adicionam complexidade operacional sem que exista requisito atual suficiente para justificar sua adoção.
 
-## Consequências positivas
+## Consequências
+
+### Positivas
 
 - responsabilidades claras;
 - menor complexidade;
@@ -109,7 +114,7 @@ Terraform Operator e Crossplane são tecnicamente válidos, mas adicionam comple
 - menor quantidade de componentes;
 - possibilidade de adoção futura de controllers sem reescrever a fundação.
 
-## Consequências negativas
+### Negativas
 
 - Terraform via pipeline não oferece reconciliation loop contínuo por padrão;
 - drift precisará ser detectado por mecanismo adicional;
@@ -117,7 +122,7 @@ Terraform Operator e Crossplane são tecnicamente válidos, mas adicionam comple
 - pipeline de apply ainda precisa ser implementada;
 - aprovações por ambiente ainda precisam ser configuradas.
 
-## Alternativas rejeitadas no momento
+## Alternativas consideradas
 
 ### ArgoCD + Terraform Operator
 

@@ -140,7 +140,18 @@ sudo mount -o nodev,nosuid,noexec /dev/mapper/apae-backup-staging /var/lib/apae-
 findmnt -M /var/lib/apae-backup-staging -o TARGET,SOURCE,FSTYPE
 ```
 
-Defina quem desbloqueia o volume após reinicializações e como a Infra reage a um backup perdido antes de ativar o timer.
+O plantão de Infra coordena o desbloqueio manual após reinicializações.
+Registre o titular, o suplente, a cobertura e o caminho de acesso ao cofre
+em um registro institucional restrito. O [registro de decisões](../../docs/backup/05-aprovacoes-e-pendencias.md)
+deve apontar para a designação aprovada. A designação nominal e o ensaio
+de desbloqueio ainda estão pendentes.
+
+Após abrir e montar o volume, confira com `findmnt` que o staging usa o
+mapeamento cifrado esperado, verifique o espaço livre e execute o preflight.
+Consulte o timer e a idade do `data_point` no último recibo confirmado.
+Se uma captura foi perdida, informe o plantão e coordene uma execução
+manual na janela de pausa dos produtos, conforme o procedimento de
+captura. Confirme a retomada dos workloads, o novo recibo e o heartbeat.
 
 Com `backup_pause_writers` e `backup_pause_argo_apps`, o executor gerencia a pausa. Ele recusa captura se as Applications têm sincronização automática ou em curso, ou se há Job inacabado, CronJob ativo ou HPA nos namespaces dos workloads. Antes de alterar réplicas, grava os valores originais e os UIDs no marcador persistente. Drena os quatro backends configurados, pausa o MinIO, confirma o PVC livre e verifica que o PostgreSQL ficou sem sessões de clientes nos bancos de aplicação. Na retomada, espera o MinIO ficar disponível antes de devolver as réplicas dos backends. Uma falha isolada ao retomar um backend mantém o marcador para ele e permite a tentativa dos demais.
 

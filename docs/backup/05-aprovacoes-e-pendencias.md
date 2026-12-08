@@ -15,13 +15,13 @@ Esta seção deve ser atualizada com evidência real de revisão, sem inferir ap
 | Segunda cópia | Comparar B2 diário (meta proposta de 26h; uma diária por 7 dias) com Coldline mensal (100 dias) | Pendente; decidir risco de operar com um único destino externo |
 | RPO/RTO e retenção | Matriz do documento 02 | Pendente: Infra, squads e gestor dos dados |
 | Prioridade de produtos | Ordem de retomada definida pelo gestor | Pendente |
-| Operação | Titular Infra e suplente, com cobertura/escala explícita | Pendente: registrar nomes e substituição |
+| Operação | Titular e suplente de Infra, com escala e acesso ao cofre para o desbloqueio manual do staging LUKS após reinicialização | Pendente. Registrar a designação, o acesso do suplente e o resultado do ensaio de desbloqueio no registro institucional |
 | Validação funcional | Um titular e suplente por produto | Pendente |
 | Custódia | Dois responsáveis, cofre institucional independente | Pendente |
 | Alertas | E-mail do grupo e canal alternativo, detector externo | Pendente: endereços em registro privado e serviço selecionado |
 | Localização e tratamento de dados | Bucket privado, cifragem e avaliação institucional | Pendente: localização aprovada e regras de retenção |
 | Recuperação HostGator | Grupo de arquivos selecionados via Backup para VPS, com reconstrução por Ansible/restic em perda total | Ativação informada. Pendentes configuração, primeira cópia, download isolado e confirmação de acesso após perda da VPS |
-| Revisão da estratégia #107 | Revisão técnica Infra, squads e gestor | Pendente: link do PR/ata, revisores e data |
+| Revisão da estratégia #107 | Revisão técnica Infra, squads e gestor | Pendente de registro formal. Anexar a decisão aprovada, revisores, data e link para PR ou ata |
 
 Retenção técnica proposta não determina prazo institucional de guarda de documentos. Conciliar obrigação de preservação e solicitação de exclusão com o gestor dos dados antes de aprovar política; registrar também como dados excluídos serão tratados após uma restauração.
 

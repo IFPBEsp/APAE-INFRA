@@ -1,0 +1,245 @@
+# Inventário dos repositórios de aplicação antes do import (issue #161)
+# Coletado via API do GitHub em 2026-12-04, somente leitura.
+
+## Repositório, branches protegidas, rulesets, environments, workflows e labels
+################ APAE
+{"archived":false,"default_branch":"dev","visibility":"public"}
+-- branches protegidas (as demais foram omitidas)
+dev protected=true
+main protected=true
+releases/horizontal protected=true
+-- rulesets
+15428711 Review obrigatório branch active
+-- environments
+{"dbp":null,"name":"copilot","protection_rules":[]}
+{"dbp":{"custom_branch_policies":true,"protected_branches":false},"name":"gitops-dispatch","protection_rules":["branch_policy"]}
+-- workflows
+backend.yml
+frontend.yml
+ghcr-publish.yml
+hadolint.yml
+pr-agent.yml
+sca.yml
+semgrep-sast.yml
+stale-branches.yml
+-- labels
+1|000000|Complexidade 1
+13|d71018|
+2|000000|Complexidade 2
+3|000000|Complexidade 3
+5|000000|Complexidade 5
+8|000000|Complexidade 8
+agendamentos|7d6473|Refatorar e evoluir o módulo de agendamentos para garantir maior aderência às necessidades da APAE.
+Alta|8a325c|
+backend|99D8D0|Lista de tarefas para backend
+Baixa|a1adb0|
+bug|D93F0B|Para correções de erros.
+build|46FCD1|
+chore|161636|Tarefas gerais que não se encaixam como um bug ou feature, como ajustes de infraestrutura, etc.
+database|357312|Lista de tarefas para banco de dados
+DevOps|8af068|
+documentation|0075ca|Lista de tarefas para documentação do projeto
+enhancement|CF30B9|Melhoria de funcionalidades existentes.
+Entrega 1|f3d08e|
+Entrega 2|0f29c6|
+feature|0E8A16|Para novas funcionalidades que estão sendo desenvolvidas.
+frontend|19249B|Lista de tarefas para frontend
+horizontal|ecef31|
+hotfix|B60205|Correções urgentes diretamente na produção
+issue-pai|28db6e|
+migration-destrutiva-aprovada|1a3072|
+mobile|56E6DA|Tarefa ligada ao sistema mobile
+mvp|12770F|
+pacientes|3B82F6|Refatorar e evoluir o módulo de paciente para garantir maior aderência às necessidades da APAE.
+poc|0e8a16|Para elaboração de POCs para avaliação de ferramentas
+Possible security concern|ededed|null
+produto-cadastramento|ee4469|
+profissionais|2ddee6|Refatorar e evoluir o módulo de profissionais para garantir maior aderência às necessidades da APAE.
+QA|AFA8F8|Lista de tarefas para análise de qualidade
+rebote|cce0b6|
+Refatoração|c8b933|Squad de refatoração
+release|B689A6|Preparação para lançar uma nova versão do sistema.
+Review effort 1/5|ededed|null
+Review effort 2/5|d1bcf9|null
+Review effort 3/5|ededed|null
+Sprint - 1|59b109|10/out - 16/out
+Sprint - 2|f04fc2|17/out - 23/out
+Sprint - 3|276b90|24/out - 30/out
+Sprint - 4 (buffer)|7e341c|31/out - 04/nov
+Test|19121c|
+Treinamento|a3ad16|
+Tríade|28fca7|
+web|006B75|Tarefa ligada ao sistema web
+################ APAE-atendimento
+{"archived":false,"default_branch":"dev","visibility":"public"}
+-- branches protegidas (as demais foram omitidas)
+dev protected=true
+main protected=true
+-- rulesets
+8629004 regra dev branch active
+8769715 regra main branch active
+-- environments
+{"dbp":{"custom_branch_policies":true,"protected_branches":false},"name":"gitops-dispatch","protection_rules":["branch_policy"]}
+-- workflows
+ci.yml
+docker-publish.yml
+hadolint.yml
+pr-agent.yml
+sca.yml
+semgrep-sast.yml
+stale-branches.yml
+-- labels
+1|510173|
+2|e151e9|
+3|9d6514|
+5|153e37|
+8|e174d5|
+backend|52c316|
+bug|d73a4a|Something isn't working
+build|CE962B|
+cd|2608af|
+ci|a5be45|
+database|9c32d5|Database schema, migrations, or queries
+dependecies|0366d6|Pull requests that update a dependency file
+deploy|191DB7|
+DevOps|4c635b|
+documentation|0075ca|Improvements or additions to documentation
+enhancement|a2eeef|New feature or request
+feature|9b44b4|New functional requirement
+fix|aaaaaa|
+frontend|36e79e|
+integration|3b1938|
+prototype|332afa|
+QA|A2B5E7|
+refactor|c73f4f|Code change that neither fixes a bug nor adds a feature
+responsivity|40635E|
+Review effort 1/5|ededed|null
+Review effort 2/5|ededed|null
+Review effort 3/5|ededed|null
+Review effort 4/5|ededed|null
+test|83d276|Quality assurance: New tests, bug reproduction, or coverage improvements.
+################ APAE-gestao-escolar
+{"archived":false,"default_branch":"dev","visibility":"public"}
+-- branches protegidas (as demais foram omitidas)
+dev protected=true
+main protected=true
+-- rulesets
+-- environments
+{"dbp":{"custom_branch_policies":true,"protected_branches":false},"name":"apae-gitops-dispatcher","protection_rules":["branch_policy"]}
+-- workflows
+docker-publish.yml
+hadolint.yml
+pr-agent.yml
+sca.yml
+semgrep-sast.yml
+stale-branches.yml
+-- labels
+1|510173|
+2|e151e9|
+3|9d6514|
+5|153e37|
+8|e174d5|
+backend|52c316|
+bug|d73a4a|Something isn't working
+build|CE962B|
+database|9c32d5|Database schema, migrations, or queries
+dependencies|0366d6|Pull requests that update a dependency file
+deploy|191DB7|
+DevOps|4c635b|
+documentation|0075ca|Improvements or additions to documentation
+enhancement|a2eeef|New feature or request
+feature|9b44b4|New functional requirement
+fix|aaaaaa|null
+frontend|36e79e|
+integration|3b1938|
+javascript|168700|Pull requests that update javascript code
+Possible security concern|ededed|null
+prototype|332afa|
+QA|7E01BA|
+refactor|c73f4f|Code change that neither fixes a bug nor adds a feature
+responsivity|40635E|
+Review effort 1/5|ededed|null
+Review effort 2/5|ededed|null
+Review effort 3/5|ededed|null
+Review effort 4/5|ededed|null
+security|284b1d|
+test|83d276|Quality assurance: New tests, bug reproduction, or coverage improvements.
+################ apae-site-comemorativo
+{"archived":false,"default_branch":"main","visibility":"public"}
+-- branches protegidas (as demais foram omitidas)
+(nenhuma)
+-- rulesets
+-- environments
+{"dbp":{"custom_branch_policies":true,"protected_branches":false},"name":"github-pages","protection_rules":["branch_policy"]}
+{"dbp":{"custom_branch_policies":true,"protected_branches":false},"name":"gitops-dispatch","protection_rules":["branch_policy"]}
+{"dbp":null,"name":"Preview","protection_rules":[]}
+{"dbp":null,"name":"Preview – apae-site-comemorativo","protection_rules":[]}
+{"dbp":null,"name":"Preview – apae-site-comemorativo-jsku","protection_rules":[]}
+{"dbp":null,"name":"Production","protection_rules":[]}
+{"dbp":null,"name":"Production – apae-site-comemorativo","protection_rules":[]}
+{"dbp":null,"name":"Production – apae-site-comemorativo-jsku","protection_rules":[]}
+-- workflows
+docker-publish.yml
+hadolint.yml
+pr-agent.yml
+prisma-migrations.yml
+sca.yml
+semgrep-sast.yml
+stale-branches.yml
+-- labels
+3|FAD6E6|
+5|6F4D4C|
+8|B73E14|
+bug|d73a4a|Something isn't working
+DevOps|31362f|
+documentation|0075ca|Improvements or additions to documentation
+duplicate|cfd3d7|This issue or pull request already exists
+enhancement|a2eeef|New feature or request
+good first issue|7057ff|Good for newcomers
+help wanted|008672|Extra attention is needed
+invalid|e4e669|This doesn't seem right
+Possible security concern|ededed|null
+QA|4CFC68|
+question|d876e3|Further information is requested
+Review effort 1/5|ededed|null
+Review effort 2/5|ededed|null
+Review effort 3/5|ededed|null
+wontfix|ffffff|This will not be worked on
+
+## Proteção clássica, detalhes dos rulesets e deployment branch policies
+################ APAE
+-- classic protection dev
+{"checks":{"checks":[{"app_id":15368,"context":"Build do projeto back-end"}],"contexts":["Build do projeto back-end"],"contexts_url":"https://api.github.com/repos/IFPBEsp/APAE/branches/dev/protection/required_status_checks/contexts","strict":false,"url":"https://api.github.com/repos/IFPBEsp/APAE/branches/dev/protection/required_status_checks"},"conv":false,"del":false,"enforce_admins":true,"force":false,"linear":false,"restrictions":false,"reviews":{"dismiss_stale_reviews":null,"require_code_owner_reviews":null,"require_last_push_approval":null,"required_approving_review_count":null}}
+-- classic protection main
+{"checks":{"checks":[{"app_id":15368,"context":"Build do projeto back-end"}],"contexts":["Build do projeto back-end"],"contexts_url":"https://api.github.com/repos/IFPBEsp/APAE/branches/main/protection/required_status_checks/contexts","strict":false,"url":"https://api.github.com/repos/IFPBEsp/APAE/branches/main/protection/required_status_checks"},"conv":false,"del":false,"enforce_admins":true,"force":false,"linear":false,"restrictions":false,"reviews":{"dismiss_stale_reviews":null,"require_code_owner_reviews":null,"require_last_push_approval":null,"required_approving_review_count":null}}
+-- classic protection releases/horizontal
+{"message":"Branch not protected","documentation_url":"https://docs.github.com/rest/branches/branch-protection#get-branch-protection","status":"404"}
+-- rulesets detail
+{"bypass_actors":[{"actor_id":null,"actor_type":"OrganizationAdmin","bypass_mode":"always"},{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"}],"conditions":{"ref_name":{"exclude":[],"include":["~DEFAULT_BRANCH","refs/heads/dev","refs/heads/releases/**"]}},"enforcement":"active","name":"Review obrigatório","rules":[{"type":"deletion"},{"type":"non_fast_forward"},{"parameters":{"allowed_merge_methods":["merge","squash","rebase"],"dismiss_stale_reviews_on_push":false,"dismissal_restriction":{"allowed_actors":[],"enabled":false},"require_code_owner_review":false,"require_extra_approval_for_unattributed_changes":true,"require_last_push_approval":true,"required_approving_review_count":1,"required_review_thread_resolution":false,"required_reviewers":[]},"type":"pull_request"}]}
+-- env branch policies
+gitops-dispatch: branch:main
+################ APAE-atendimento
+-- classic protection dev
+{"checks":null,"conv":true,"del":false,"enforce_admins":true,"force":false,"linear":false,"restrictions":false,"reviews":{"dismiss_stale_reviews":true,"require_code_owner_reviews":false,"require_last_push_approval":false,"required_approving_review_count":1}}
+-- classic protection main
+{"checks":null,"conv":true,"del":false,"enforce_admins":true,"force":false,"linear":false,"restrictions":false,"reviews":{"dismiss_stale_reviews":true,"require_code_owner_reviews":false,"require_last_push_approval":false,"required_approving_review_count":1}}
+-- rulesets detail
+{"bypass_actors":[{"actor_id":null,"actor_type":"OrganizationAdmin","bypass_mode":"always"}],"conditions":{"ref_name":{"exclude":[],"include":["refs/heads/dev"]}},"enforcement":"active","name":"regra dev","rules":[{"type":"deletion"},{"type":"non_fast_forward"},{"parameters":{"allowed_merge_methods":["merge","squash","rebase"],"dismiss_stale_reviews_on_push":false,"dismissal_restriction":{"allowed_actors":[],"enabled":false},"require_code_owner_review":false,"require_extra_approval_for_unattributed_changes":true,"require_last_push_approval":false,"required_approving_review_count":1,"required_review_thread_resolution":false,"required_reviewers":[]},"type":"pull_request"}]}
+{"bypass_actors":[],"conditions":{"ref_name":{"exclude":[],"include":["~DEFAULT_BRANCH"]}},"enforcement":"active","name":"regra main","rules":[{"type":"deletion"},{"type":"non_fast_forward"},{"parameters":{"allowed_merge_methods":["merge","squash","rebase"],"dismiss_stale_reviews_on_push":false,"dismissal_restriction":{"allowed_actors":[],"enabled":false},"require_code_owner_review":false,"require_extra_approval_for_unattributed_changes":true,"require_last_push_approval":false,"required_approving_review_count":0,"required_review_thread_resolution":false,"required_reviewers":[]},"type":"pull_request"}]}
+-- env branch policies
+gitops-dispatch: branch:main
+################ APAE-gestao-escolar
+-- classic protection dev
+{"checks":null,"conv":false,"del":false,"enforce_admins":false,"force":false,"linear":false,"restrictions":false,"reviews":{"dismiss_stale_reviews":false,"require_code_owner_reviews":false,"require_last_push_approval":false,"required_approving_review_count":1}}
+-- classic protection main
+{"checks":null,"conv":false,"del":false,"enforce_admins":false,"force":false,"linear":false,"restrictions":false,"reviews":{"dismiss_stale_reviews":false,"require_code_owner_reviews":false,"require_last_push_approval":false,"required_approving_review_count":1}}
+-- rulesets detail
+-- env branch policies
+apae-gitops-dispatcher: branch:main
+################ apae-site-comemorativo
+-- classic protection main
+{"message":"Branch not protected","documentation_url":"https://docs.github.com/rest/branches/branch-protection#get-branch-protection","status":"404"}
+-- rulesets detail
+-- env branch policies
+github-pages: branch:main
+gitops-dispatch: branch:main

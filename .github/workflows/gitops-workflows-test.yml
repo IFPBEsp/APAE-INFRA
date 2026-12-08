@@ -6,15 +6,37 @@ on:
       - '.github/workflows/update-image-overlay-*.yml'
       - '.github/workflows/docker-build-publish-image.yml'
       - 'argocd/**'
+      - 'kubernetes/infra/nginx-gateway*/**'
       - 'ansible/roles/argocd_bootstrap/tasks/bootstrap.yml'
       - 'tests/test_gateway_projects.py'
       - 'tests/test_main_image_policy.py'
+      - 'tests/test_workflow_tooling.py'
+      - 'tests/test_playwright_workflow.py'
+      - '.github/workflows/reusable-playwright.yml'
+      - '.github/workflows/playwright-smoke.yml'
+      - '.github/actionlint.yaml'
+      - '.github/tools/commitlint/**'
+      - '.github/workflows/commitlint*.yml'
+      - '.github/workflows/gitleaks.yml'
+      - '.github/workflows/k8s-lint.yml'
+      - '.github/workflows/k8s-lint-reusable.yml'
+      - '.github/workflows/workflow-lint.yml'
       - '.github/workflows/gitops-workflows-test.yml'
       - 'tests/test_update_image_overlay.py'
+      - 'tests/test_release_environments.py'
+      - 'kubernetes/**'
+      - 'argocd/**'
+      - '.github/workflows/approve-release.yml'
+      - '.github/workflows/promote-release.yml'
+      - '.github/workflows/rollback-release.yml'
+      - 'scripts/ci/**'
       - 'tests/test_runtime_tls.py'
       - 'ansible/roles/runtime_mode/templates/**'
       - 'ansible/inventories/production/group_vars/production.yml'
       - 'tests/test_ansible_apply_plan.py'
+      - 'tests/test_backup.py'
+      - 'ansible/playbooks/backup.yml'
+      - 'ansible/roles/backup/**'
       - 'ansible/scripts/apply-plan.sh'
       - '.github/actions/setup-kustomize/**'
 
@@ -30,9 +52,12 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up approved Kustomize
-        uses: ./.github/actions/setup-kustomize
+        uses: $/.github/actions/setup-kustomize
       - name: Test GitOps validation and runtime TLS
         shell: bash
+        env:
+          # The Compose/k3s behaviour suite runs in runtime-mode-test.yml.
+          RUNTIME_MODE_TESTS_SKIP: "1"
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/gitops-tests"

@@ -4,7 +4,7 @@
 
 ## Objetivo e preparação
 
-Demonstrar recuperação sem acesso à VPS original e medir as metas da matriz. O piloto local foi concluído. A equipe decidiu encerrar a etapa de testes da #108 com as evidências registradas e sem executar novos ensaios. O [balanço da entrega](#balanço-da-entrega-da-108) registra a cobertura e o que segue para acompanhamento.
+Demonstrar recuperação sem acesso à VPS original e medir as metas da matriz. O piloto local foi concluído. O [balanço da entrega](#balanço-da-entrega-da-108) registra a cobertura atual. O [aceite operacional da #108](#aceite-operacional-pendente-da-108) depende dos ensaios e aprovações pendentes.
 
 A #108 deve preparar uma VPS/VM separada, com recursos comparáveis e rede isolada. Namespace diferente no cluster de produção não é isolamento de desastre. Usar dados sintéticos inicialmente; dados reais exigem acesso restrito, cifragem, autorização institucional e descarte registrado. Bloquear saída por padrão, permitindo apenas destinos indispensáveis; usar DNS privado, mail sink e mocks de integrações. Não publicar rotas ou emitir mensagens reais. Credencial de teste deve ter leitura dos backups, sem poder apagar produção.
 
@@ -130,7 +130,7 @@ O [playbook de backup](../../ansible/playbooks/backup.yml) instala o executor, a
 | Armazenamento e retenção | Repositório restic cifrado e externo provisionado. Acesso de recuperação confirmado no repositório de produção. Retenção com remoção validada em prefixo descartável no R2 | Infra e administração do R2 habilitam a manutenção separadamente e acompanham a política de produção |
 | Monitoramento | Primeiro heartbeat de produção aceito. Mensagem de confirmação enviada pelo comando de teste da VPS recebida no Discord | Observabilidade e Infra acompanham a primeira confirmação automática e os alertas reais de falha e ausência. A substituição da Ping URL exposta permanece sem confirmação |
 | Recuperação e integridade | Perda simulada do nó e restauração do k3s, PostgreSQL e MinIO em laboratório local com dados sintéticos. Restauração de arquivo sintético do R2 validada por SHA-256 | Homologação do conjunto de produção em host independente e verificação funcional dos produtos não executadas. Acompanhamento por Infra, custodiantes e squads |
-| RPO/RTO | Medições disponíveis para o piloto local. Medição adicional dispensada nesta etapa | Sem medição representativa de produção ou comparação com metas aprovadas |
+| RPO/RTO | Medições disponíveis para o piloto local | Infra e squads medem na restauração independente e comparam com as metas registradas na #107 |
 | Procedimento de recuperação | [Runbook operacional](../../ansible/docs/backup-recovery.md) documenta a recuperação e o acesso ao material mantido no cofre | Infra e custodiantes mantêm os acessos e o procedimento |
 
 ### Inicialização do repositório de produção — 07/12/2026
@@ -175,11 +175,38 @@ O inventário consultado na VPS mostrou `api`, `atendimento`, `gestao-escolar-ba
 
 O executor drenou e retomou cinco Deployments sintéticos em um k3s `v1.36.5+k3s1` descartável, preservando as réplicas originais `2/0/1/1/1`. A retomada ocorreu após uma pausa bem-sucedida e após simular uma sessão PostgreSQL restante, que fez a captura abortar. Os 89 testes locais e o lint Ansible passaram. A medição da duração da pausa do backup foi dispensada em 07/12/2026. A retomada dos workloads reais na primeira captura e as medições de RPO/RTO no ensaio de recuperação seguem no aceite.
 
-## Procedimento de homologação para acompanhamento
+## Aceite operacional pendente da #108
 
-Repetir T01–T03 com o destino externo definido na #107 e uma VPS ou VM de recuperação independente do host de origem. Usar topologia, tamanho de dados e banda representativos. O piloto local excluiu o tempo de obtenção de uma VPS real e usou imagens já disponíveis na máquina. Os tempos medidos servem como referência do laboratório e precisam ser medidos novamente para o aceite de RPO/RTO em produção.
+- [ ] **Recuperação independente, T01–T03.** Infra e custodiantes restauram
+  um snapshot confirmado do R2 em uma VPS ou VM de recuperação independente
+  com a credencial somente leitura. Usar o
+  [runbook](../../ansible/docs/backup-recovery.md#recuperar-em-uma-vps-limpa-e-isolada).
+  Registrar versão, ID do snapshot, checksums, saúde do k3s, consultas no
+  PostgreSQL e leitura no MinIO. As squads validam os fluxos essenciais dos
+  produtos em rede isolada.
+- [ ] **RPO e RTO.** Registrar `t0`, `tp` e `tf`, duração por etapa,
+  volume, banda e qualquer tempo excluído. Comparar os resultados por
+  componente e o tempo total de retomada com as
+  [metas da matriz](02-matriz-de-protecao.md) após aprovação na #107.
+- [ ] **Alerta de falha, T05.** Usar um check externo e um timer exclusivos
+  do ensaio. Forçar falha de captura no ambiente isolado, conferir a
+  ausência de recibo de sucesso e registrar o alerta recebido no canal de
+  teste, horário e confirmação por titular e suplente.
+- [ ] **Alerta de ausência, T06.** Após um heartbeat bem-sucedido no check
+  de teste, interromper apenas o timer de ensaio. Registrar se o alerta
+  chegou depois do período e da tolerância configurados, e a notificação
+  de recuperação após a retomada. Preservar o timer de produção.
+- [ ] **Custódia e desbloqueio, T07.** A Infra registra o titular, o suplente
+  e a cobertura no registro restrito. Após reinicializar o host de ensaio,
+  o suplente recupera o acesso pelo cofre, desbloqueia e monta o staging e
+  valida o preflight. Registrar o resultado e a reação a uma captura perdida.
+- [ ] **Aprovação da estratégia.** Registrar a decisão da #107, incluindo
+  aprovadores, data, responsáveis e metas aprovadas.
+  [Registro de decisões](05-aprovacoes-e-pendencias.md)
 
-No destino de teste, executar T05–T08 para validar falha e ausência de execução, entrega dos alertas, acesso via cofre, escopo das credenciais e retenção. Registrar versões, volume, custos, tempos por etapa e a validação funcional de cada produto que entrar na homologação.
+Usar o [modelo de relatório](#frequência-e-relatório) para registrar as
+evidências. T08 deve continuar em um destino descartável quando o ensaio
+exigir gravação, retenção ou exclusão.
 
 ### Retenção no bucket descartável
 

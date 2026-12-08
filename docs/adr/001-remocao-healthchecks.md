@@ -1,8 +1,10 @@
-# ADR — Remoção de HEALTHCHECK das imagens Distroless
+# ADR 001 — Remoção de HEALTHCHECK das imagens Distroless
 
 ## Status
 
-Aceito
+- **Status** — Aceito
+- **Data do registro** — 2026-09-08
+- **Aprovação** — [henriquetomazzz](https://github.com/IFPBEsp/APAE-INFRA/pull/53#pullrequestreview-5261092121), revisão do PR #53 em 2026-09-20.
 
 ## Contexto
 
@@ -51,6 +53,10 @@ Até que os manifests Kubernetes e suas probes sejam implementados, os container
 
 Nesse período, o runtime Docker continuará detectando apenas o estado do processo principal do container (`running`/`exited`), sem realizar uma verificação HTTP de saúde da aplicação.
 
+## Motivação
+
+Usar as sondas do Kubernetes permite verificar a saúde de containers Distroless e manter suas imagens mínimas.
+
 ## Consequências
 
 ### Positivas
@@ -63,15 +69,15 @@ Nesse período, o runtime Docker continuará detectando apenas o estado do proce
 
 ### Negativas
 
-Enquanto a issue `APAE-INFRA#37` não for concluída:
+Durante a transição registrada na decisão original:
 
 - não haverá verificação HTTP automática de saúde no nível do container;
 - um processo pode permanecer em execução mesmo que a aplicação esteja degradada;
 - readiness e liveness ainda não serão avaliadas automaticamente.
 
-Essa lacuna é considerada temporária e será encerrada com a implementação das probes Kubernetes.
+A lacuna foi encerrada no Kubernetes com a implementação das probes.
 
-## Implementação futura
+## Implementação prevista no registro original
 
 Os manifests Kubernetes deverão utilizar, conforme aplicável:
 
@@ -92,6 +98,10 @@ A configuração das probes será tratada na issue:
 ```text
 APAE-INFRA#37
 ```
+
+## Implantação
+
+A [issue #37](https://github.com/IFPBEsp/APAE-INFRA/issues/37) foi concluída. Os manifests base da [API do APAE Geral](../../kubernetes/apae-geral/base/api/deployment.yaml) e do [frontend do APAE Geral](../../kubernetes/apae-geral/base/apae/deployment.yaml) declaram `startupProbe`, `readinessProbe` e `livenessProbe`. Na API, as três sondas usam `/apae-geral/actuator/health`.
 
 ## Alternativas consideradas
 

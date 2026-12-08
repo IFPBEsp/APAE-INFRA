@@ -2,7 +2,7 @@
 
 Este diretório contém o estudo arquitetural da issue #59 e sua atualização para a VPS HostGator na issue #86.
 
-A decisão atual está em [Conclusão e próximos passos](06-conclusao-e-proximos-passos.md): Terraform para recursos externos com integração validada, Ansible para host/k3s/bootstrap e ArgoCD para os recursos Kubernetes atribuídos às Applications. A proposta aguarda validação do time. Inventário e acesso operacional ficam fora da documentação pública; a estratégia de backup e recuperação foi encaminhada à issue #107 e sua implementação e teste à #108; a homologação prática de capacidade à #90.
+O [fluxo Terraform](../fluxo-terraform.md) descreve o estado integrado. Inclui backend remoto no HCP Terraform, configuração do GitHub pela #88 e workflows de apply protegido e drift pela #89. A #86 delimita o uso do Terraform a recursos externos com integração suportada e deixa a configuração da VPS, o k3s e o bootstrap do ArgoCD com o Ansible.
 
 Os documentos 01, 02, 03 e 04 preservam a análise conceitual da issue #59. Menções a provedores e infraestrutura fundacional nesses textos não confirmam contratação nem suporte da HostGator.
 
@@ -36,7 +36,7 @@ O estudo cobre:
 
 ## Fora do escopo
 
-O estudo original #59 não definiu os itens abaixo. A issue #86 delimita o papel do Ansible e a distribuição k3s como arquitetura-alvo; implementação e escolhas operacionais continuam nas issues específicas:
+O estudo original #59 não definiu os itens abaixo. A issue #86 delimita o papel do Ansible e do k3s. A lista abaixo preserva o escopo do estudo original. Para saber quais entregas foram integradas e validadas, consulte o [estado operacional](../visao-geral-arquitetura.md#código-integrado-e-evidências-de-operação).
 
 - implementação do `terraform apply`;
 - implementação do backend remoto HCP Terraform (issue #87);
@@ -73,14 +73,10 @@ Esses assuntos podem ser derivados da decisão arquitetural, mas devem ser trata
 Fora do estudo da issue #59:
 
 - [`07-analise-estatica-e-excecoes.md`](./07-analise-estatica-e-excecoes.md): TFLint e Trivy nos PRs e como tratar exceções (issue #85).
+- [`08-repositorios-de-aplicacao.md`](./08-repositorios-de-aplicacao.md): labels, proteções e environments dos repositórios de aplicação no módulo `github-repo-config` (issue #161).
 
-## Resultado esperado
+## Operação
 
-Ao final do estudo, o time deve conseguir responder de forma objetiva:
-
-- quem provisiona a infraestrutura fundacional;
-- quem reconcilia recursos Kubernetes;
-- onde o Git se posiciona como fonte da verdade;
-- se o ArgoCD deve ou não participar diretamente da execução do Terraform;
-- se Terraform Operator ou Crossplane agregam valor no estágio atual;
-- quais pré-requisitos devem existir antes de automatizar `terraform apply`.
+- [Ambiente e módulo de configuração do GitHub](../../terraform/environments/github/README.md)
+- [Validação Terraform em PRs](../workflows/terraform-validate.md)
+- [Apply protegido e detecção de drift](04-seguranca-ambientes-e-ciclo-terraform.md#13-pipeline-de-apply-com-aprovação-manual)
