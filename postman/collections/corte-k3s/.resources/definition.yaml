@@ -3,6 +3,6 @@ name: APAE corte k3s
 description: Verificação das rotas públicas e da autorização S3 após o corte.
 variables:
   app_url: https://apaeesperanca.org.br
-  s3_url: https://s3.apae-143-95-170-25.sslip.io
+  s3_url: https://s3.apaeesperanca.org.br
 auth:
   type: noauth

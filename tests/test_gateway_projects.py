@@ -308,6 +308,42 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
             ['host', 'all', 'all', 'all', 'reject'],
         ])
 
+    def test_production_s3_uses_the_same_public_domain_from_gateway_to_backends(self):
+        hostname = 's3.apaeesperanca.org.br'
+        secret = 'apae-s3-domain-tls'
+        tls_resources = {
+            (item['kind'], item['metadata']['name']): item
+            for item in render('kubernetes/infra/nginx-gateway-tls/production')
+        }
+        gateway = tls_resources['Gateway', 'apae-gateway']
+        listener = next(item for item in gateway['spec']['listeners'] if item['name'] == 'https-s3')
+        self.assertEqual(listener['hostname'], hostname)
+        self.assertEqual(listener['tls']['certificateRefs'], [
+            {'group': '', 'kind': 'Secret', 'name': secret},
+        ])
+        certificate = tls_resources['Certificate', secret]
+        self.assertEqual(certificate['metadata']['namespace'], gateway['metadata']['namespace'])
+        self.assertEqual(certificate['spec']['secretName'], secret)
+        self.assertEqual(certificate['spec']['dnsNames'], [hostname])
+
+        route = next(item for item in render('kubernetes/minio/production')
+                     if item['kind'] == 'HTTPRoute' and item['metadata']['name'] == 'minio-download')
+        self.assertEqual(route['spec']['parentRefs'], [{
+            'name': gateway['metadata']['name'],
+            'namespace': gateway['metadata']['namespace'],
+            'sectionName': listener['name'],
+        }])
+        self.assertEqual(route['spec']['hostnames'], [hostname])
+
+        for product, config_map, key in (
+            ('apae-geral', 'api-config', 'MINIO_PUBLIC_URL'),
+            ('apae-atendimento', 'atendimento-config', 'S3_EXTERNAL_ENDPOINT'),
+        ):
+            with self.subTest(product=product):
+                config = next(item for item in render(f'kubernetes/{product}/overlays/prod')
+                              if item['kind'] == 'ConfigMap' and item['metadata']['name'] == config_map)
+                self.assertEqual(config['data'][key], f'https://{hostname}')
+
     def test_minio_root_is_limited_to_volume_initialization(self):
         pod = load('kubernetes/minio/production/deployment.yaml')['spec']['template']['spec']
         self.assertEqual(pod['securityContext']['runAsUser'], 1000)

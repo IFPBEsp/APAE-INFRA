@@ -1,12 +1,12 @@
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
-  name: apae-s3-tls
+  name: apae-s3-domain-tls
   namespace: nginx-gateway
 spec:
-  secretName: apae-s3-tls
+  secretName: apae-s3-domain-tls
   issuerRef:
     kind: Issuer
     name: letsencrypt-production
   dnsNames:
-    - s3.apae-143-95-170-25.sslip.io
+    - s3.apaeesperanca.org.br

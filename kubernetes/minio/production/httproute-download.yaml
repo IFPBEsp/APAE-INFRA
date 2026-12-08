@@ -8,7 +8,7 @@ spec:
       namespace: nginx-gateway
       sectionName: https-s3
   hostnames:
-    - s3.apae-143-95-170-25.sslip.io
+    - s3.apaeesperanca.org.br
   rules:
     - matches:
         - method: GET
