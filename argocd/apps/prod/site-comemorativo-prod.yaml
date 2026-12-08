@@ -16,5 +16,10 @@ spec:
     namespace: apae-prod
 
   syncPolicy:
+    automated:
+      enabled: true
+      prune: false
+      selfHeal: false
+      allowEmpty: false
     syncOptions:
       - CreateNamespace=false

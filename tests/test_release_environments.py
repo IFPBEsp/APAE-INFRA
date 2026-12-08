@@ -182,7 +182,7 @@ class RealEnvironmentTest(unittest.TestCase):
                 self.assertEqual(self.render(prod), promoted)
                 self.assertIn(f"overlay_path=kubernetes/{directory}/overlays/prod/kustomization.yaml", self.output.read_text())
 
-    def test_applications_follow_main_with_manual_sync_and_correct_namespaces(self):
+    def test_applications_follow_main_with_automated_sync_and_correct_namespaces(self):
         root = yaml.safe_load((ROOT / "argocd/app-of-apps.yaml").read_text())
         self.assertNotIn("automated", root["spec"]["syncPolicy"])
         self.assertEqual(root["spec"]["source"]["targetRevision"], "main")
@@ -191,7 +191,10 @@ class RealEnvironmentTest(unittest.TestCase):
             for _, directory in PRODUCTS.values():
                 path = ROOT / f"argocd/apps/{environment}/{directory}-{environment}.yaml"
                 app = yaml.safe_load(path.read_text())
-                self.assertNotIn("automated", app["spec"]["syncPolicy"])
+                automated = app["spec"]["syncPolicy"]["automated"]
+                self.assertTrue(automated["enabled"])
+                self.assertFalse(automated["prune"])
+                self.assertFalse(automated["selfHeal"])
                 source = app["spec"]["source"]
                 self.assertEqual(source["targetRevision"], "main")
                 self.assertEqual(source["path"], f"kubernetes/{directory}/overlays/{environment}")
