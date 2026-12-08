@@ -1,0 +1,17 @@
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: apae-product-aliases-tls
+  namespace: nginx-gateway
+spec:
+  secretName: apae-product-aliases-tls
+  issuerRef:
+    group: cert-manager.io
+    kind: Issuer
+    name: letsencrypt-production
+  dnsNames:
+    - apae-geral.apaeesperanca.org.br
+    - atendimento.apaeesperanca.org.br
+    - gestao-escolar.apaeesperanca.org.br
+    - site-comemorativo.apaeesperanca.org.br

@@ -7,6 +7,8 @@ resources:
   - certificate.yaml
   - s3-certificate.yaml
   - http-redirect.yaml
+  - product-aliases-certificate.yaml
+  - product-aliases-redirects.yaml
 patches:
   - path: https-listener-patch.yaml
     target:

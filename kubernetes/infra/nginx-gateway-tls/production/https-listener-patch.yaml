@@ -43,3 +43,79 @@
       kinds:
         - group: gateway.networking.k8s.io
           kind: HTTPRoute
+- op: add
+  path: /spec/listeners/-
+  value:
+    name: https-apae-geral
+    protocol: HTTPS
+    port: 443
+    hostname: apae-geral.apaeesperanca.org.br
+    tls:
+      mode: Terminate
+      certificateRefs:
+        - group: ""
+          kind: Secret
+          name: apae-product-aliases-tls
+    allowedRoutes:
+      namespaces:
+        from: Same
+      kinds:
+        - group: gateway.networking.k8s.io
+          kind: HTTPRoute
+- op: add
+  path: /spec/listeners/-
+  value:
+    name: https-atendimento
+    protocol: HTTPS
+    port: 443
+    hostname: atendimento.apaeesperanca.org.br
+    tls:
+      mode: Terminate
+      certificateRefs:
+        - group: ""
+          kind: Secret
+          name: apae-product-aliases-tls
+    allowedRoutes:
+      namespaces:
+        from: Same
+      kinds:
+        - group: gateway.networking.k8s.io
+          kind: HTTPRoute
+- op: add
+  path: /spec/listeners/-
+  value:
+    name: https-gestao-escolar
+    protocol: HTTPS
+    port: 443
+    hostname: gestao-escolar.apaeesperanca.org.br
+    tls:
+      mode: Terminate
+      certificateRefs:
+        - group: ""
+          kind: Secret
+          name: apae-product-aliases-tls
+    allowedRoutes:
+      namespaces:
+        from: Same
+      kinds:
+        - group: gateway.networking.k8s.io
+          kind: HTTPRoute
+- op: add
+  path: /spec/listeners/-
+  value:
+    name: https-site-comemorativo
+    protocol: HTTPS
+    port: 443
+    hostname: site-comemorativo.apaeesperanca.org.br
+    tls:
+      mode: Terminate
+      certificateRefs:
+        - group: ""
+          kind: Secret
+          name: apae-product-aliases-tls
+    allowedRoutes:
+      namespaces:
+        from: Same
+      kinds:
+        - group: gateway.networking.k8s.io
+          kind: HTTPRoute
