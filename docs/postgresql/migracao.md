@@ -4,19 +4,43 @@ Os comandos abaixo usam o k3s e o Docker da VPS. Execute as operações com um s
 
 ## Ensaio isolado
 
-Crie o namespace abaixo e reutilize a StorageClass do destino principal. Use uma credencial nova com o controller Sealed Secrets da VPS.
+Crie o namespace abaixo e reutilize a StorageClass do destino principal.
+Use um certificado de ensaio cujo SAN inclua
+`postgresql.apae-data-rehearsal.svc.cluster.local`. Indique em
+`PG_TLS_CERT_FILE` e `PG_TLS_KEY_FILE` os caminhos absolutos da cadeia e
+da chave do ensaio. A cópia temporária do overlay recebe SealedSecrets
+gerados especificamente para esse namespace.
 
 ```bash
-set -o pipefail
-sudo k3s kubectl create namespace apae-data-rehearsal
-sudo k3s kubectl label namespace apae-data-rehearsal pod-security.kubernetes.io/enforce=restricted
-openssl rand -hex 48 | tr -d '\n' |
-  sudo k3s kubectl -n apae-data-rehearsal create secret generic postgresql-admin \
-    --from-file=password=/dev/stdin --dry-run=client -o json |
+set -euo pipefail
+umask 077
+pg_namespace=apae-data-rehearsal
+sudo k3s kubectl create namespace "$pg_namespace"
+sudo k3s kubectl label namespace "$pg_namespace" pod-security.kubernetes.io/enforce=restricted
+
+work_dir=$(mktemp -d)
+trap 'rm -rf -- "$work_dir"' EXIT
+cp -R kubernetes/infra/postgresql/. "$work_dir/"
+overlay="$work_dir/overlays/cluster"
+sed -i "s/^namespace: apae-data$/namespace: $pg_namespace/" "$overlay/kustomization.yaml"
+
+seal_for_namespace() {
   sudo kubeseal --kubeconfig /etc/rancher/k3s/k3s.yaml \
-    --controller-namespace kube-system --controller-name sealed-secrets-controller --format yaml |
-  sudo k3s kubectl apply -f -
-sudo k3s kubectl -n apae-data-rehearsal apply -k kubernetes/infra/postgresql/base
+    --controller-namespace kube-system --controller-name sealed-secrets-controller \
+    --scope strict --format yaml
+}
+
+openssl rand -hex 48 | tr -d '\n' |
+  sudo k3s kubectl -n "$pg_namespace" create secret generic postgresql-admin \
+    --from-file=password=/dev/stdin --dry-run=client -o json |
+  seal_for_namespace > "$overlay/admin-sealedsecret.yaml"
+
+sudo k3s kubectl -n "$pg_namespace" create secret tls postgresql-server-tls \
+  --cert="$PG_TLS_CERT_FILE" --key="$PG_TLS_KEY_FILE" --dry-run=client -o json |
+  seal_for_namespace > "$overlay/server-tls-sealedsecret.yaml"
+
+sudo k3s kubectl apply -k "$overlay"
+sudo k3s kubectl -n "$pg_namespace" rollout status statefulset/postgresql --timeout=5m
 bash scripts/postgresql/rehearse.sh
 ```
 
@@ -30,6 +54,90 @@ sudo k3s kubectl -n apae-data-rehearsal exec -i postgresql-0 -- \
 ```
 
 Recrie o Pod de ensaio e confira que o PVC, a identidade do cluster PostgreSQL e os dados continuam iguais. Repita depois de reiniciar o serviço k3s em uma janela controlada. Ao encerrar o ensaio, escale o StatefulSet de ensaio para zero. Para reutilizar o ensaio, volte a uma réplica ou use um PVC novo para uma restauração limpa. A limpeza definitiva do PV de ensaio é uma operação explícita.
+
+## Preparar e validar TLS
+
+O overlay `cluster` usa o SealedSecret estrito
+`apae-data/postgresql-server-tls` do
+[PR #204](https://github.com/IFPBEsp/APAE-INFRA/pull/204). O controller
+gera o Secret TLS homônimo com `tls.crt` e `tls.key`. A CA pública do
+corte está em `overlays/client-trust/ca.crt`. Os clientes de produção
+continuam montando o ConfigMap `postgresql-client-ca` em
+`/etc/apae-db/ca.crt`, conforme a #169.
+
+Antes de sincronizar o StatefulSet em um cluster novo, sincronize os
+SealedSecrets `postgresql-admin` e `postgresql-server-tls` e confirme que
+os dois Secrets foram gerados. Mantenha a NetworkPolicy de isolamento
+ativa. O overlay adiciona um único volume `server-tls`, configura
+`ssl=on` e aplica `require-tls.conf`. Esse arquivo rejeita conexões TCP
+da role `apae_cluster_admin`, exige SCRAM nas conexões `hostssl` e
+rejeita o restante do tráfego TCP. A role administrativa continua
+restrita ao socket Unix. Após o rollout, confirme que `SHOW ssl`
+retorna `on` e que `pg_hba_file_rules` não contém erros.
+
+Para renovar o certificado, use um SAN que cubra
+`postgresql.apae-data.svc.cluster.local` e preserve a CA dos clientes.
+Substitua somente o SealedSecret de servidor na revisão Git aprovada.
+A cadeia em `tls.crt` deve começar pelo certificado do servidor. Mantenha
+a chave privada fora do Git. Com os caminhos de certificado e chave
+em `PG_TLS_CERT_FILE` e `PG_TLS_KEY_FILE`, gere o manifesto cifrado:
+
+```bash
+set -o pipefail
+sudo k3s kubectl -n apae-data create secret tls postgresql-server-tls \
+  --cert="$PG_TLS_CERT_FILE" --key="$PG_TLS_KEY_FILE" --dry-run=client -o json |
+  sudo kubeseal --kubeconfig /etc/rancher/k3s/k3s.yaml \
+    --controller-namespace kube-system --controller-name sealed-secrets-controller \
+    --scope strict --format yaml > server-tls-sealedsecret.yaml
+```
+
+Com o destino principal ainda isolado, ensaie com as imagens e drivers dos
+backends e dos Jobs de migration. No ambiente de ensaio, permita TCP/5432
+somente para as identidades de teste correspondentes. Configure o DNS
+presente no certificado e monte a CA em cada cliente. Use
+`sslmode=verify-full` e `sslrootcert` no JDBC dos backends e do Flyway.
+Para Prisma 6, use `sslmode=require`, `sslaccept=strict` e a CA em
+`sslcert` quando ela não estiver na cadeia de confiança da imagem.
+Preserve o schema e os demais parâmetros da URL de cada consumidor.
+[Configuração TLS do pgJDBC](https://jdbc.postgresql.org/documentation/ssl/).
+[Configuração TLS do Prisma 6](https://www.prisma.io/docs/orm/v6/overview/databases/postgresql#configuring-an-ssl-connection).
+
+De uma origem autorizada no ensaio, use uma role e um banco válidos para
+os dois testes. Forneça a senha via `PGPASSFILE` com modo 0600. Ajuste
+`PGHOST`, `PGUSER`, `PGDATABASE` e `PGSSLROOTCERT` ao ambiente.
+
+```bash
+PGSSLMODE=verify-full PGGSSENCMODE=disable psql -X -v ON_ERROR_STOP=1 \
+  -c 'SELECT ssl, version, cipher FROM pg_stat_ssl WHERE pid = pg_backend_pid()'
+PGSSLMODE=disable PGGSSENCMODE=disable psql -X -v ON_ERROR_STOP=1 -c 'SELECT 1'
+```
+
+O primeiro comando deve retornar `ssl = t`, versão e cifra. O segundo
+deve falhar com rejeição explícita pelo `pg_hba.conf` por falta de
+criptografia. Um timeout não comprova essa rejeição. Execute operações
+de leitura nos backends e os Jobs Flyway ou Prisma no banco descartável.
+Enquanto os clientes estiverem conectados, confirme `ssl = true` nas
+sessões de backend e migrador, cruzando `pg_stat_activity` e
+`pg_stat_ssl` pelo PID, a partir do socket administrativo.
+
+```sql
+SELECT a.usename, a.application_name, s.ssl, s.version, s.cipher
+FROM pg_stat_activity AS a
+JOIN pg_stat_ssl AS s USING (pid)
+WHERE a.datname = 'apae' AND a.client_addr IS NOT NULL;
+```
+
+Registre identidade, versão TLS e resultado de cada cliente sem registrar
+senhas ou URLs com credenciais.
+
+Após o aceite no ensaio, autorize no destino apenas os namespaces e labels
+previstos, primeiro para o Job necessário e depois para os backends
+validados. Com os produtos ainda em manutenção, repita os testes positivo
+e negativo no destino pelos mesmos caminhos, observe as sessões reais e
+confirme que uma origem fora da allowlist continua sem conectividade.
+Se algum requisito falhar, retire a regra de acesso aplicada e mantenha
+o banco isolado. Na renovação, sincronize o SealedSecret atualizado, programe o rollout e
+repita os testes antes de liberar os consumidores.
 
 ## Corte na janela da #169
 
@@ -68,9 +176,9 @@ Recrie o Pod de ensaio e confira que o PVC, a identidade do cluster PostgreSQL e
    ```
 
 5. Compare origem e destino com `bash scripts/postgresql/rehearse.sh --verify-cut`. Registre contagens e históricos Flyway e Prisma, extensões, dependências, roles, ACLs, owners e a identificação do backup. Aplique [os grants](../../scripts/postgresql/product-grants.sql) via `target_pg psql -X -v ON_ERROR_STOP=1 -U apae_cluster_admin -d apae`. O roteiro mantém os owners restaurados, desativa o login das roles legadas no destino e cria grupos por produto sem login.
-6. Crie uma role `LOGIN` por backend, dê a cada uma apenas o grupo `<schema>_runtime` correspondente e defina a senha SCRAM por canal restrito. Publique as credenciais como SealedSecrets estritos no namespace de cada consumidor, seguindo a [#93](https://github.com/IFPBEsp/APAE-INFRA/issues/93). Atualize as referências de configuração com o DNS interno, banco `apae` e schema do produto. Valide TLS antes de abrir a política. Autorize apenas os backends e Jobs de migration identificados.
+6. Crie uma role `LOGIN` por backend, dê a cada uma apenas o grupo `<schema>_runtime` correspondente e defina a senha SCRAM por canal restrito. Publique as credenciais como SealedSecrets estritos no namespace de cada consumidor, seguindo a [#93](https://github.com/IFPBEsp/APAE-INFRA/issues/93). Atualize as referências de configuração com o DNS interno, banco `apae` e schema do produto. Conclua o [aceite de TLS](#preparar-e-validar-tls) no ensaio e confira TLS ativo no destino isolado antes de autorizar o Job de migration identificado.
 7. Faça migrations serializadas em uma identidade controlada. Desabilite o Flyway nos processos normais dos backends e execute Flyway ou `prisma migrate deploy` em um Job por produto. A role `apae_migrator` fica sem login fora da janela. Durante a execução, habilite um login temporário, configure a sessão de migration para `SET ROLE apae_app` e confirme `current_user` antes do DDL. Execute Geral primeiro devido às dependências de Atendimento e Gestão Escolar. Revogue o acesso temporário e reaplique os grants depois de alterações de schema. Valide que o runtime não tem DDL nem escrita no histórico de migrations.
-8. Libere os produtos um por vez e valide operações representativas via aplicação. Registre horários, revisão implantada, backup, resultados e decisão de aceite na [#169](https://github.com/IFPBEsp/APAE-INFRA/issues/169). Preserve o container e o volume legados para a [#170](https://github.com/IFPBEsp/APAE-INFRA/issues/170).
+8. Autorize os backends identificados e repita a validação de TLS no destino com os produtos ainda em manutenção. Libere os produtos um por vez e valide operações representativas via aplicação. Registre horários, revisão implantada, backup, resultados e decisão de aceite na [#169](https://github.com/IFPBEsp/APAE-INFRA/issues/169). Preserve o container e o volume legados para a [#170](https://github.com/IFPBEsp/APAE-INFRA/issues/170).
 
 ## Rollback
 

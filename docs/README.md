@@ -41,9 +41,19 @@
 - [Workflow de aplicação protegida do Ansible](workflows/ansible-apply.md)
 - [Workflow reutilizável de testes E2E com Playwright](workflows/reusable-playwright.md)
 - [Índice de workflows do GitHub Actions](workflows/README.md)
-- [ADRs](adr/)
-  - [ADR 001 — Remoção de HEALTHCHECK das imagens Distroless](adr/001-remocao-healthchecks.md)
-  - [ADR 002 — Estratégia GitOps para Terraform e ArgoCD](adr/002-estrategia-gitops-terraform.md)
-  - [ADR 003 — NGINX Gateway Fabric e Gateway API](adr/003-nginx-gateway-fabric-e-gateway-api.md)
-  - [ADR 004 — Adoção de Ansible com GitHub Actions](adr/004-adocao-ansible-github-actions.md)
 - [Evidências da issue #160 — checks e environments via Terraform](evidencias/issue-160/README.md)
+
+## Decisões arquiteturais
+
+[Índice, status e template](adr/README.md)
+
+- [001 — Remoção de HEALTHCHECK das imagens Distroless](adr/001-remocao-healthchecks.md)
+- [002 — Estratégia GitOps para Terraform e ArgoCD](adr/002-estrategia-gitops-terraform.md)
+- [003 — NGINX Gateway Fabric e Gateway API](adr/003-nginx-gateway-fabric-e-gateway-api.md)
+- [004 — Adoção de Ansible com GitHub Actions](adr/004-adocao-ansible-github-actions.md)
+- [005 — Estratégia de gestão de Secrets no cluster](adr/005-estrategia-gestao-secrets.md)
+- [006 — Ferramenta de SCA e política de exceções](adr/006-escolha-ferramenta-sca-e-politica-excecoes.md)
+- [007 — Hospedagem da observabilidade no servidor do IDE.IA](adr/007-observabilidade-no-servidor-ideia.md)
+- [008 — Publicação pela main e promoção por digest](adr/008-publicacao-main-e-promocao-por-digest.md)
+- [009 — Backup e recuperação fora da VPS](adr/009-backup-e-recuperacao-fora-da-vps.md)
+- [010 — Corte definitivo de Docker Compose para k3s](adr/010-corte-definitivo-para-k3s.md)

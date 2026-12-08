@@ -1,5 +1,7 @@
 # Workflow reutilizável de verificação de dependências vulneráveis (SCA)
 
+A escolha da ferramenta e a política de exceções estão no [ADR 006](../adr/006-escolha-ferramenta-sca-e-politica-excecoes.md).
+
 ## Objetivo
 
 O workflow `.github/workflows/sca-reusable.yml` centraliza a verificação estática de segurança de dependências (SCA — *Software Composition Analysis*) nos Pull Requests dos repositórios da organização APAE.

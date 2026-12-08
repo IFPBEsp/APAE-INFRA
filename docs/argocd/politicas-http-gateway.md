@@ -57,6 +57,11 @@ valida as regras de admissão Kubernetes da versão em execução.
 
 ## Ativação GitOps
 
+Desde o [PR #180](https://github.com/IFPBEsp/APAE-INFRA/pull/180), as
+HTTPRoutes dos produtos existem somente em `apae-prod`. As políticas de
+`apae-dev` descritas neste roteiro ficam sem rota de destino. Para ativar,
+seguir a seção [Corte da #169 em produção](#corte-da-169-em-produção).
+
 1. Disponibilizar a revisão aprovada na `main` depois de efetivar o
    [fluxo de sync manual do PR #133](https://github.com/IFPBEsp/APAE-INFRA/pull/133).
    Reaplicar o bootstrap do Argo CD para atualizar os tipos permitidos do
@@ -100,7 +105,7 @@ recursos que saíram da revisão.
 
 ### Atendimento e limite multipart
 
-1. Após aprovar a imagem Kubernetes e o overlay `dev-public` conforme o
+1. Após aprovar a imagem Kubernetes e o overlay `prod` conforme o
    [guia de rotas](rotas-produtos.md#habilitar-o-atendimento), sincronizar
    primeiro o ConfigMap e o Deployment do backend. O ConfigMap é aplicado
    na wave `-1`. O valor de `SPRING_SERVLET_MULTIPART_MAXREQUESTSIZE`

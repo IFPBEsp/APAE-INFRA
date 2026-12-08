@@ -20,3 +20,17 @@ patches:
 - path: runtime-config.yaml
 - path: runtime-secret-ref.yaml
 - path: database-ca.yaml
+- path: forward-headers-config-patch.yaml
+replacements:
+- source:
+    kind: ConfigMap
+    name: gestao-escolar-backend-config
+    fieldPath: data.SERVER_FORWARD_HEADERS_STRATEGY
+  targets:
+  - select:
+      kind: Deployment
+      name: gestao-escolar-backend
+    fieldPaths:
+    - spec.template.metadata.annotations.[gitops.apae.org.br/forward-headers-strategy]
+    options:
+      create: true

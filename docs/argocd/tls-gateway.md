@@ -7,6 +7,9 @@ certificado via HTTP-01.
 
 ## Hostname temporário
 
+Esta seção registra a implantação inicial. Desde a migração, os comandos abaixo
+usam o domínio definitivo `apaeesperanca.org.br`.
+
 - Formato `apae-<ipv4-publico-com-hifens>.sslip.io`.
 - Manutenção pela equipe de infraestrutura do APAE-INFRA. Luiz
   (`@LuizArtur29`) é o responsável registrado na #112 pelo acompanhamento
@@ -36,19 +39,19 @@ certificado via HTTP-01.
    versão efetivamente em uso na VPS no
    [aceite do corte definitivo #169](https://github.com/IFPBEsp/APAE-INFRA/issues/169).
 2. Confirmar o IPv4 público no provedor e na entrada efetiva do Gateway. De uma
-   estação externa à VPS, gerar o hostname e conferir que o DNS público retorna
-   esse IPv4. A porta 80 precisa responder de fora e a URL do desafio também
+   estação externa à VPS, conferir que o DNS público do domínio retorna esse
+   IPv4. A porta 80 precisa responder de fora e a URL do desafio também
    precisa ser alcançável a partir do cluster durante o self-check.
 
    ```bash
-   read -r -p 'IPv4 público confirmado: ' VPS_IP
-   HOSTNAME_APAE="apae-${VPS_IP//./-}.sslip.io"
+   HOSTNAME_APAE=apaeesperanca.org.br
    dig +short "$HOSTNAME_APAE" A
    curl --noproxy '*' --head --max-time 10 "http://$HOSTNAME_APAE/"
    ```
 
-3. Substituir o exemplo em
-   [staging/certificate.yaml](../../kubernetes/infra/nginx-gateway-tls/staging/certificate.yaml).
+3. Conferir que
+   [staging/certificate.yaml](../../kubernetes/infra/nginx-gateway-tls/staging/certificate.yaml)
+   declara `apaeesperanca.org.br`.
    O Kustomize replica o nome para o certificado de produção, o listener HTTPS
    e o redirecionamento. Atualizar o hostname nas rotas dos produtos na
    mesma revisão.
@@ -76,13 +79,13 @@ certificado via HTTP-01.
 6. Com a emissão de staging comprovada, atualizar o path da mesma Application
    para `kubernetes/infra/nginx-gateway-tls/production` e sincronizar a raiz.
    Na filha `nginx-gateway`, usar sync seletivo apenas de
-   `Issuer/letsencrypt-production` e `Certificate/apae-public-tls`. Esperar
+   `Issuer/letsencrypt-production` e `Certificate/apae-domain-tls`. Esperar
    que ambos fiquem `Ready=True`. Isso mantém o listener HTTP atual disponível
    para o desafio enquanto o certificado confiável é emitido.
 
    ```bash
    sudo k3s kubectl -n nginx-gateway wait --for=condition=Ready \
-     issuer/letsencrypt-production certificate/apae-public-tls --timeout=5m
+     issuer/letsencrypt-production certificate/apae-domain-tls --timeout=5m
    ```
 
 7. Sincronizar seletivamente o `Gateway/apae-gateway`. A inclusão da porta
@@ -102,6 +105,7 @@ De fora da VPS, conferir a cadeia e o SAN do certificado servido e inspecionar
 o redirecionamento sem segui-lo:
 
 ```bash
+HOSTNAME_APAE=apaeesperanca.org.br
 openssl s_client -connect "$HOSTNAME_APAE:443" -servername "$HOSTNAME_APAE" \
   -verify_hostname "$HOSTNAME_APAE" -verify_return_error </dev/null |
   openssl x509 -noout -issuer -serial -dates -ext subjectAltName
@@ -128,7 +132,7 @@ Executar o `cmctl` de uma sessão administrativa com acesso ao cluster:
 ```bash
 cmctl renew -n nginx-gateway apae-staging-tls
 # Após validar staging e na janela de produção:
-cmctl renew -n nginx-gateway apae-public-tls
+cmctl renew -n nginx-gateway apae-domain-tls
 ```
 
 Comparar a revisão do `Certificate` e o serial do certificado apresentado
@@ -274,3 +278,79 @@ de cada produto à #113 ou à issue correspondente do produto.
    atendem o hostname temporário. Desativar qualquer redirecionamento para o
    domínio novo, restabelecer as origens e callbacks anteriores e validar
    TLS, autenticação e rotas antes de retomar a migração.
+
+### Migração executada em 7 de dezembro de 2026
+
+O Registro.br publica registros `A` para `apaeesperanca.org.br` e
+`s3.apaeesperanca.org.br`, ambos com destino `143.95.170.25`. A raiz
+atende `/apae-geral/`, `/atendimento/`, `/gestao-escolar/` e
+`/site-comemorativo/`. O subdomínio atende a rota pública de downloads
+do MinIO.
+
+Na branch `deploy/k3s-cutover-169`, o cert-manager emitiu os certificados
+`apae-domain-tls` e `apae-s3-domain-tls` antes da troca dos listeners e
+das rotas. A revisão
+[`490ad58`](https://github.com/IFPBEsp/APAE-INFRA/commit/490ad58c8c02bca3745548cc4db6a0dc4585d83e)
+também ajusta a origem, a recuperação de senha e o endpoint do MinIO no
+APAE Geral, além da origem e do endpoint externo do S3 no Atendimento.
+O Argo CD sincronizou somente o Gateway, as rotas e as configurações de
+aplicação afetadas. Banco, workloads de armazenamento e volumes ficaram
+fora da operação.
+
+Os quatro caminhos dos produtos e a verificação de saúde do MinIO
+responderam HTTP 200 com TLS válido. A porta 80 redirecionou para HTTPS.
+Os testes funcionais de login e downloads pré-assinados seguem no
+acompanhamento da #169.
+
+#### Reverter uma mudança na revisão ativa
+
+A branch `deploy/k3s-cutover-169` recebeu mudanças depois da migração, como os
+atalhos por subdomínio e o Site Comemorativo na raiz. Reverter a partir da
+revisão ativa, sem restaurar arquivos de revisões anteriores à migração, que
+retirariam esses listeners e rotas.
+
+1. Registrar a `targetRevision`, o `path` e a revisão sincronizada das
+   Applications afetadas, e identificar o commit que causou a regressão.
+2. Abrir um PR para `deploy/k3s-cutover-169` com `git revert` apenas desse
+   commit. Resolver conflitos preservando as mudanças posteriores.
+3. Após a revisão e o merge, conferir o diff no Argo CD e sincronizar
+   manualmente, com prune desativado, somente os recursos alterados pelo
+   revert. A tabela indica onde cada um está. Se o revert remover uma rota,
+   selecionar apenas essa rota para o prune, depois de confirmar o diff.
+
+| Mudança afetada | Application | Recursos a sincronizar |
+| --- | --- | --- |
+| Listeners, certificados ou redirecionamentos | `nginx-gateway` | `Gateway/apae-gateway`, o `Certificate` ou a `HTTPRoute` alterados |
+| Rota de um produto | `<produto>-prod` | A `HTTPRoute` do produto |
+| Origem ou endpoint em configuração de runtime | `<produto>-prod` | O `ConfigMap` alterado e o `Deployment` que o consome |
+| Rota de download | `minio` | `HTTPRoute/minio-download` |
+
+Preservar registros DNS, certificados e Secrets TLS. Evitar sincronizar a
+Application `minio` inteira, pois ela inclui recursos fora do escopo.
+
+Depois do sync, confirmar os listeners com `Programmed=True` e
+`ResolvedRefs=True` e verificar, de fora da VPS, os hosts que precisam
+continuar ativos:
+
+```bash
+# Raiz, produtos e MinIO, seguindo o redirecionamento para o login.
+for url in \
+  https://apaeesperanca.org.br/ \
+  https://apaeesperanca.org.br/apae-geral \
+  https://apaeesperanca.org.br/atendimento \
+  https://apaeesperanca.org.br/gestao-escolar \
+  https://apaeesperanca.org.br/site-comemorativo \
+  https://s3.apaeesperanca.org.br/minio/health/live; do
+  curl --noproxy '*' -sSL -o /dev/null --max-time 10 \
+    -w '%{http_code} %{url_effective}\n' "$url"
+done
+# Atalhos por subdomínio, sem seguir o redirecionamento.
+for host in apae-geral atendimento gestao-escolar site-comemorativo; do
+  curl --noproxy '*' -sS -o /dev/null --max-time 10 \
+    -w '%{http_code} %{redirect_url}\n' "https://$host.apaeesperanca.org.br/"
+done
+```
+
+Esperar `200` no primeiro bloco. Nos subdomínios, esperar `302`: os três
+primeiros apontam para o caminho do produto no próprio subdomínio, e o do Site
+Comemorativo aponta para a raiz do domínio.

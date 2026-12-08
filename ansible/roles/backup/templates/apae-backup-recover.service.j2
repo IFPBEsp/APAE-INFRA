@@ -1,0 +1,16 @@
+[Unit]
+Description=Resume APAE services after an interrupted backup
+Wants=k3s.service
+After=k3s.service
+ConditionPathExists=|{{ backup_state_dir }}/resume.json
+ConditionPathExists=|{{ backup_staging_mount or backup_state_dir }}/staging
+OnFailure=apae-backup-notify@alert.service
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/local/sbin/apae-backup recover
+TimeoutStartSec=18min
+
+[Install]
+WantedBy=multi-user.target

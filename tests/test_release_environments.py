@@ -182,16 +182,28 @@ class RealEnvironmentTest(unittest.TestCase):
                 self.assertEqual(self.render(prod), promoted)
                 self.assertIn(f"overlay_path=kubernetes/{directory}/overlays/prod/kustomization.yaml", self.output.read_text())
 
-    def test_applications_follow_main_with_manual_sync_and_correct_namespaces(self):
+    def test_applications_follow_main_with_automation_only_in_homologation(self):
         root = yaml.safe_load((ROOT / "argocd/app-of-apps.yaml").read_text())
         self.assertNotIn("automated", root["spec"]["syncPolicy"])
         self.assertEqual(root["spec"]["source"]["targetRevision"], "main")
+        automated_apps = {
+            path for path in (ROOT / "argocd/apps").rglob("*.yaml")
+            if "automated" in yaml.safe_load(path.read_text())["spec"].get("syncPolicy", {})
+        }
+        self.assertEqual(automated_apps, {
+            ROOT / f"argocd/apps/dev/{directory}-dev.yaml" for _, directory in PRODUCTS.values()
+        })
         seen = set()
         for environment in ("dev", "prod"):
             for _, directory in PRODUCTS.values():
                 path = ROOT / f"argocd/apps/{environment}/{directory}-{environment}.yaml"
                 app = yaml.safe_load(path.read_text())
-                self.assertNotIn("automated", app["spec"]["syncPolicy"])
+                sync_policy = app["spec"]["syncPolicy"]
+                self.assertEqual(sync_policy["syncOptions"], ["CreateNamespace=false"])
+                if environment == "dev":
+                    self.assertEqual(sync_policy["automated"], {
+                        "enabled": True, "prune": False, "selfHeal": False, "allowEmpty": False,
+                    })
                 source = app["spec"]["source"]
                 self.assertEqual(source["targetRevision"], "main")
                 self.assertEqual(source["path"], f"kubernetes/{directory}/overlays/{environment}")

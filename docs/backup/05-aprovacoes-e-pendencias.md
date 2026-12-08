@@ -15,13 +15,13 @@ Esta seção deve ser atualizada com evidência real de revisão, sem inferir ap
 | Segunda cópia | Comparar B2 diário (meta proposta de 26h; uma diária por 7 dias) com Coldline mensal (100 dias) | Pendente; decidir risco de operar com um único destino externo |
 | RPO/RTO e retenção | Matriz do documento 02 | Pendente: Infra, squads e gestor dos dados |
 | Prioridade de produtos | Ordem de retomada definida pelo gestor | Pendente |
-| Operação | Titular Infra e suplente, com cobertura/escala explícita | Pendente: registrar nomes e substituição |
+| Operação | Titular e suplente de Infra, com escala e acesso ao cofre para o desbloqueio manual do staging LUKS após reinicialização | Pendente. Registrar a designação, o acesso do suplente e o resultado do ensaio de desbloqueio no registro institucional |
 | Validação funcional | Um titular e suplente por produto | Pendente |
 | Custódia | Dois responsáveis, cofre institucional independente | Pendente |
 | Alertas | E-mail do grupo e canal alternativo, detector externo | Pendente: endereços em registro privado e serviço selecionado |
 | Localização e tratamento de dados | Bucket privado, cifragem e avaliação institucional | Pendente: localização aprovada e regras de retenção |
-| Recuperação HostGator | Portal/suporte, sem dependência de snapshot | Pendente: protocolo, procedimento e prazo |
-| Revisão da estratégia #107 | Revisão técnica Infra, squads e gestor | Pendente: link do PR/ata, revisores e data |
+| Recuperação HostGator | Grupo de arquivos selecionados via Backup para VPS, com reconstrução por Ansible/restic em perda total | Ativação informada. Pendentes configuração, primeira cópia, download isolado e confirmação de acesso após perda da VPS |
+| Revisão da estratégia #107 | Revisão técnica Infra, squads e gestor | Pendente de registro formal. Anexar a decisão aprovada, revisores, data e link para PR ou ata |
 
 Retenção técnica proposta não determina prazo institucional de guarda de documentos. Conciliar obrigação de preservação e solicitação de exclusão com o gestor dos dados antes de aprovar política; registrar também como dados excluídos serão tratados após uma restauração.
 
@@ -37,7 +37,7 @@ Itens abaixo são critérios propostos para detalhar a [issue #108](https://gith
 | Definir recuperação dos Secrets | #93 / custodiantes | Chaves e fontes recuperáveis fora do cluster, inclusive versões antigas |
 | Homologar bootstrap controlado | #91 / Infra | ArgoCD reconstruído sem liberar escrita antes dos dados |
 | Provisionar destino e acessos | Infra e administrador da conta | Bucket privado, MFA, tokens restritos e teste de leitura/exclusão |
-| Implantar pipeline no host | Infra / Ansible | Timers com timezone, trava compartilhada com alternância/TLS (#140 / PR #145), timeouts, staging protegido, dumps e restauração do estado anterior do k3s em sucesso/falha |
+| Implantar pipeline no host | Infra / Ansible | Timers com timezone, exclusão mútua entre captura e manutenção, hooks para pausar escrita e retomar serviços, staging protegido e instalação do [runbook da #108](../../ansible/docs/backup-recovery.md) |
 | Validar retenção real | Infra | Todas as capturas das últimas 48h e uma diária até 7 dias; validar reserva de até 15 dumps por banco; dry-run revisado; prune e check sem conflito |
 | Implantar observabilidade externa | Observabilidade | Falha e ausência do host detectadas; mensagens recebidas por titular e suplente |
 | Validar estimativa inicial na implementação | Infra | Cenários do documento 06 revistos com piloto de 14 dias, operações, duração e orçamento |

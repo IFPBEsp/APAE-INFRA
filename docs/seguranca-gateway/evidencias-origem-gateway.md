@@ -60,8 +60,8 @@ foram removidos. O rollout do data plane foi concluído após a limpeza.
 ## Filtros nas rotas dos produtos
 
 As HTTPRoutes da #113 passam a incluir este filtro em todas as regras de
-backend, incluindo as duas regras da Gestão Escolar e a rota de Atendimento
-do overlay `dev-public`. O redirect HTTP e o HTTP-01 usam suas próprias rotas.
+backend, incluindo as duas regras da Gestão Escolar e a rota de Atendimento.
+O redirect HTTP e o HTTP-01 usam suas próprias rotas.
 
 ```yaml
 filters:

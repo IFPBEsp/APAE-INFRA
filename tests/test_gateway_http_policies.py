@@ -64,7 +64,7 @@ class GatewayHTTPPoliciesTest(unittest.TestCase):
             self.assertEqual(timeouts, {name: values[1] for name, values in targets.items()})
 
     def test_atendimento_multipart_config_triggers_backend_rollout(self):
-        for overlay in ('dev', 'dev-public'):
+        for overlay in ('dev', 'prod'):
             with self.subTest(overlay=overlay):
                 resources = {(item['kind'], item['metadata']['name']): item
                              for item in render(ROOT / 'kubernetes/apae-atendimento/overlays' / overlay)}
@@ -100,10 +100,10 @@ class GatewayHTTPPoliciesTest(unittest.TestCase):
             ]},
         }
         routes = {
-            'apae-geral/overlays/dev': 'apae-geral',
-            'gestao-escolar/overlays/dev': 'gestao-escolar',
-            'site-comemorativo/overlays/dev': 'site-comemorativo',
-            'apae-atendimento/overlays/dev-public': 'apae-atendimento',
+            'apae-geral/overlays/prod': 'apae-geral',
+            'gestao-escolar/overlays/prod': 'gestao-escolar',
+            'site-comemorativo/overlays/prod': 'site-comemorativo',
+            'apae-atendimento/overlays/prod': 'apae-atendimento',
         }
         with tempfile.TemporaryDirectory() as directory:
             checkout = Path(directory) / 'kubernetes'

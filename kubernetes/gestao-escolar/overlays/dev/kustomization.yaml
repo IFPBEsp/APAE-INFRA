@@ -15,3 +15,5 @@ images:
   newTag: dev
 components:
 - ../../components/gateway-access
+patches:
+- path: sem-rota-publica.yaml
