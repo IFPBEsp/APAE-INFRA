@@ -168,8 +168,33 @@ fora da combinação frontend/backend, pois não possui imagem publicada.
 Para rollback, executar **Roll back production to previously deployed release**
 na branch padrão da INFRA (`dev`), informando um commit aprovado anteriormente, produto e motivo do
 incidente. Os digests precisam aparecer juntos numa mesma revisão do histórico
-da `main` para aquele overlay de produção. Após revisão e merge do PR de
-rollback, sincronizar manualmente e confirmar os digests em execução.
+da `main` para aquele overlay de produção. O workflow altera somente
+`overlays/prod` na `main`.
+
+Antes de sincronizar, conferir a `targetRevision` e o `path` da Application
+`*-prod` no cluster:
+
+- Se ela acompanhar a `main` com `overlays/prod`, revisar e mesclar o PR de
+  rollback, sincronizar manualmente e confirmar os digests em execução.
+- Durante o corte, ela lê `deploy/k3s-cutover-169` com `overlays/cutover`.
+  O merge na `main` apenas registra o rollback, e sincronizar a Application
+  não restaura a versão anterior. Abrir também um PR para a branch do corte que
+  defina em `overlays/cutover/kustomization.yaml` o `newName` e o `digest` da
+  combinação anterior, com backend e frontend juntos quando houver os dois.
+  O `local-images.yaml` usa `imagePullPolicy: Never`: antes do sync, confirmar
+  que essas imagens, pela mesma referência e digest, estão no nó
+  (`sudo k3s ctr -n k8s.io images ls`). Após a revisão e o merge, conferir o
+  diff no Argo CD e sincronizar manualmente. Manter a `targetRevision` e o
+  `path` da Application.
+
+Nos dois casos, registrar a revisão sincronizada e comparar o `imageID` dos
+Pods com os digests esperados:
+
+```bash
+sudo k3s kubectl -n apae-prod get pods -o \
+  'custom-columns=POD:.metadata.name,IMAGEM:.status.containerStatuses[*].imageID'
+```
+
 O histórico do Git demonstra a configuração anterior, não uma implantação
 bem-sucedida: manter também a evidência da sincronização e da saúde do cluster.
 
