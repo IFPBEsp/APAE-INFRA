@@ -1,0 +1,10 @@
+{
+  "application": "site-comemorativo",
+  "digest": "sha256:b5102b3d3940ec3ef06848dc84b7e4be53d19731be506b1ed8acb2bff15818c0",
+  "image": "ghcr.io/ifpbesp/apae-site-comemorativo",
+  "source_commit": "87bca366c2429fb5aefc94c076bb71de3000ec0c",
+  "source_repository": "IFPBEsp/apae-site-comemorativo",
+  "tag": "sha-87bca36",
+  "verification_run": "https://github.com/IFPBEsp/APAE-INFRA/actions/runs/48209461899",
+  "workflow_run": "https://github.com/IFPBEsp/apae-site-comemorativo/actions/runs/48208519895"
+}
