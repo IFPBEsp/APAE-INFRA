@@ -17,9 +17,6 @@ PLAYBOOKS = [
     "k3s.yml",
     "k3s-verify.yml",
     "argocd.yml",
-    "configure-runtime-tls.yml",
-    "activate-compose.yml",
-    "activate-cluster.yml",
 ]
 
 
@@ -134,6 +131,7 @@ class AnsibleApplyPlanTest(unittest.TestCase):
 
     def test_rejects_arbitrary_playbooks_and_paths(self):
         for value in (
+            "configure-runtime-tls",
             "activate-compose",
             "activate-cluster",
             "k3s",

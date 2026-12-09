@@ -33,7 +33,6 @@ on:
           - k3s-preflight
           - k3s-verify
           - argocd
-          - configure-runtime-tls
       tags:
         description: "Tags autorizadas para o perfil escolhido"
         type: choice
