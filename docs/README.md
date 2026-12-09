@@ -37,6 +37,8 @@
 - [Workflows reutilizáveis de validação Kubernetes](workflows/reusable-k8s-lint.md)
 - [Workflow de validação Ansible](workflows/ansible-ci.md)
 - [Workflow reutilizável de SAST com Semgrep](workflows/reusable-sast-semgrep.md)
+- [Workflows reutilizáveis de análise estática (SonarCloud / SonarQube)](workflows/reusable-sonarqube.md)
+- [Configuração e governança do SonarCloud](sonarcloud.md)
 - [Workflow reutilizável de lint e auditoria de segurança do GitHub Actions](workflows/reusable-workflow-lint.md)
 - [Workflow de aplicação protegida do Ansible](workflows/ansible-apply.md)
 - [Workflow reutilizável de testes E2E com Playwright](workflows/reusable-playwright.md)
