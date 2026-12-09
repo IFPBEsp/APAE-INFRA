@@ -37,11 +37,8 @@ playbooks_for_profile() {
     prepare) echo "prepare.yml" ;;
     hardening) echo "hardening.yml" ;;
     k3s-preflight) echo "k3s-preflight.yml" ;;
-    # k3s.yml fica fora: a role inicia e habilita o k3s sem consultar o modo
-    # ativo nem a trava da alternância (#140), o que derrubaria o modo Compose.
     k3s-verify) echo "k3s-verify.yml" ;;
     argocd) echo "argocd.yml" ;;
-    configure-runtime-tls) echo "configure-runtime-tls.yml" ;;
     *) return 1 ;;
   esac
 }
