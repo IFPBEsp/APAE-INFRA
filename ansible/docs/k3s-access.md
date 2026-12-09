@@ -874,6 +874,11 @@ acesso.
 A configuração documentada corresponde ao acesso administrativo inicial do
 cluster single-node.
 
+O upgrade controlado do k3s é manual e está documentado em
+[`k3s-upgrade.md`](k3s-upgrade.md). A política de manutenção, o acesso
+emergencial e o registro de intervenção estão em
+[`docs/manutencao/`](../../docs/manutencao/README.md).
+
 Melhorias futuras poderão incluir:
 
 - Controle individual de acesso ao Kubernetes com RBAC.
@@ -892,6 +897,8 @@ operacional e o escopo das próximas issues.
 ## 14. Referências
 
 - [Issue #90 — Provisionar cluster Kubernetes com k3s na VPS](https://github.com/IFPBEsp/APAE-INFRA/issues/90)
+- [Upgrade controlado do k3s](k3s-upgrade.md)
+- [Manutenção controlada e contingência da VPS](../../docs/manutencao/README.md)
 - [Documentação oficial do k3s](https://docs.k3s.io/)
 - [Configuração do servidor k3s](https://docs.k3s.io/installation/configuration)
 - [Requisitos de rede do k3s](https://docs.k3s.io/installation/requirements#networking)

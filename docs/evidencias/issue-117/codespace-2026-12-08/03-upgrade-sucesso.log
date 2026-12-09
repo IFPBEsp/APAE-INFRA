@@ -1,0 +1,216 @@
+[WARNING]: Ansible is being run in a world writable directory (/workspaces/APAE-INFRA/ansible), ignoring it as an ansible.cfg source. For more information see https://docs.ansible.com/ansible/devel/reference_appendices/config.html#cfg-in-world-writable-dir
+
+PLAY [Executar upgrade controlado do k3s] **************************************
+
+TASK [Gerar timestamp do upgrade] **********************************************
+ok: [k3s-test]
+
+TASK [Definir caminho do binário temporário] ***********************************
+ok: [k3s-test]
+
+TASK [Exigir confirmação explícita do operador] ********************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "Confirmações operacionais fornecidas."
+}
+
+TASK [Validar variáveis da versão de destino] **********************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Registrar referências da intervenção] ************************************
+ok: [k3s-test] => {
+    "msg": [
+        "Referência da mudança: #117-codespace",
+        "Referência do backup: codespace-ensaio-sem-backup-real",
+        "Versão de destino: v1.36.5+k3s1"
+    ]
+}
+
+TASK [Verificar estado do modo de execução] ************************************
+ok: [k3s-test]
+
+TASK [Ler modo de execução registrado] *****************************************
+ok: [k3s-test]
+
+TASK [Exigir modo cluster quando o estado estiver registrado] ******************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Avisar quando o estado do modo não estiver registrado] *******************
+skipping: [k3s-test]
+
+TASK [Verificar trava da alternância Compose/k3s] ******************************
+ok: [k3s-test]
+
+TASK [Exigir ausência de alternância em andamento] *****************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Verificar existência do binário k3s] *************************************
+ok: [k3s-test]
+
+TASK [Verificar existência do serviço k3s] *************************************
+ok: [k3s-test]
+
+TASK [Exigir instalação existente] *********************************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Consultar versão atualmente instalada] ***********************************
+ok: [k3s-test]
+
+TASK [Extrair versão atualmente instalada] *************************************
+ok: [k3s-test]
+
+TASK [Validar formato da versão instalada] *************************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Separar componentes das versões] *****************************************
+ok: [k3s-test]
+
+TASK [Validar direção e distância do upgrade] **********************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "Upgrade permitido de v1.35.11+k3s1 para v1.36.5+k3s1 segundo as regras locais de versionamento."
+}
+
+TASK [Verificar serviço k3s ativo antes da manutenção] *************************
+ok: [k3s-test]
+
+TASK [Verificar nó Ready antes da manutenção] **********************************
+ok: [k3s-test]
+
+TASK [Verificar deployments essenciais antes da manutenção] ********************
+ok: [k3s-test] => (item=coredns)
+ok: [k3s-test] => (item=local-path-provisioner)
+ok: [k3s-test] => (item=metrics-server)
+
+TASK [Verificar criptografia de Secrets antes da manutenção] *******************
+ok: [k3s-test]
+
+TASK [Exigir criptografia de Secrets habilitada] *******************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Baixar binário de destino com validação SHA-256] *************************
+changed: [k3s-test]
+
+TASK [Consultar versão do binário baixado] *************************************
+ok: [k3s-test]
+
+TASK [Confirmar versão do binário baixado] *************************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Preservar binário atualmente instalado] **********************************
+changed: [k3s-test]
+
+TASK [Calcular SHA-256 do binário preservado] **********************************
+ok: [k3s-test]
+
+TASK [Confirmar integridade do binário preservado] *****************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Substituir binário k3s pela versão validada] *****************************
+changed: [k3s-test]
+
+TASK [Registrar substituição do binário] ***************************************
+ok: [k3s-test]
+
+TASK [Reiniciar serviço k3s] ***************************************************
+changed: [k3s-test]
+
+TASK [Aguardar API Kubernetes local] *******************************************
+ok: [k3s-test]
+
+TASK [Confirmar versão instalada após upgrade] *********************************
+ok: [k3s-test]
+
+TASK [Validar versão final] ****************************************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "k3s atualizado para v1.36.5+k3s1."
+}
+
+TASK [Remover binário temporário baixado] **************************************
+changed: [k3s-test]
+
+PLAY [Validar cluster k3s de produção] *****************************************
+
+TASK [Verificar versão instalada do k3s] ***************************************
+ok: [k3s-test]
+
+TASK [Confirmar versão fixada] *************************************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "Versão do k3s validada: v1.36.5+k3s1"
+}
+
+TASK [Aguardar nó Kubernetes ficar Ready] **************************************
+ok: [k3s-test]
+
+TASK [Aguardar pods essenciais] ************************************************
+ok: [k3s-test] => (item=coredns)
+ok: [k3s-test] => (item=local-path-provisioner)
+ok: [k3s-test] => (item=metrics-server)
+
+TASK [Verificar criptografia de Secrets] ***************************************
+ok: [k3s-test]
+
+TASK [Confirmar criptografia habilitada] ***************************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "Criptografia dos Secrets habilitada."
+}
+
+PLAY [Executar smoke test temporario do k3s] ***********************************
+
+TASK [Copiar manifesto de teste] ***********************************************
+changed: [k3s-test]
+
+TASK [Criar recursos de teste] *************************************************
+changed: [k3s-test]
+
+TASK [Aguardar Deployment ficar disponivel] ************************************
+ok: [k3s-test]
+
+TASK [Validar pod pronto] ******************************************************
+ok: [k3s-test]
+
+TASK [Confirmar quantidade de replicas disponiveis] ****************************
+ok: [k3s-test]
+
+TASK [Validar replica disponivel] **********************************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "Smoke test passou: replica disponivel."
+}
+
+TASK [Remover namespace e recursos de teste] ***********************************
+changed: [k3s-test]
+
+TASK [Remover manifesto temporario] ********************************************
+changed: [k3s-test]
+
+PLAY RECAP *********************************************************************
+k3s-test                   : ok=50   changed=9    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+
