@@ -532,7 +532,76 @@ jobs:
 
             A tag e o digest foram verificados no GHCR. As atestações de proveniência e SBOM SPDX 2.3 foram validadas.
             O overlay foi renderizado com Kustomize e a referência resultante foi verificada.
-            Requer revisão e merge humanos. O sync no ArgoCD permanece manual.
+            Requer revisão e merge humanos. Se a promoção de produção estiver ativada para o produto,
+            a mesma execução grava o digest em `deploy/k3s-cutover-169` (overlay `cutover`).
+
+      - name: Check production promotion switch
+        id: production-gate
+        shell: bash
+        env:
+          APPLICATION: ${{ inputs.application }}
+          ENABLED_APPLICATIONS: ${{ vars.PRODUCTION_PROMOTION_APPLICATIONS }}
+        run: |
+          set -euo pipefail
+          # Lista separada por virgulas; vazia ou ausente desliga a producao de todos.
+          enabled=false
+          IFS=',' read -r -a apps <<< "${ENABLED_APPLICATIONS:-}"
+          for app in "${apps[@]}"; do
+            app="${app//[[:space:]]/}"
+            case "$app" in
+              ''|apae-geral|apae-atendimento|apae-gestao-escolar|site-comemorativo) ;;
+              *) echo "::error::Produto desconhecido em PRODUCTION_PROMOTION_APPLICATIONS: $app"; exit 1 ;;
+            esac
+            if [[ "$app" == "$APPLICATION" ]]; then
+              enabled=true
+            fi
+          done
+          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
+          if [[ "$enabled" != true ]]; then
+            echo "Promocao de producao desativada para $APPLICATION; homologacao segue normalmente."
+          fi
+
+      - name: Checkout production manifests
+        id: production-manifests
+        if: steps.production-gate.outputs.enabled == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: IFPBEsp/APAE-INFRA
+          ref: deploy/k3s-cutover-169
+          path: cutover
+          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
+
+      - name: Promote verified digests to production
+        id: production
+        if: steps.production-gate.outputs.enabled == 'true'
+        shell: bash
+        working-directory: cutover
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          APPLICATION: ${{ inputs.application }}
+          SOURCE_REPOSITORY: ${{ inputs.source-repository }}
+          SOURCE_COMMIT: ${{ inputs.source-commit }}
+          PRODUCTION_BRANCH: deploy/k3s-cutover-169
+          VERIFICATION_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          IMAGE: ${{ inputs.image }}
+          IMAGE_DIGEST: ${{ inputs.image-digest }}
+        run: |
+          set -euo pipefail
+          TARGETS_JSON="$(jq -nc --arg image "$IMAGE" --arg digest "$IMAGE_DIGEST" '[{image: $image, digest: $digest}]')"
+          export TARGETS_JSON
+          bot_id="$(gh api --method GET "users/${APP_SLUG}[bot]" --jq '.id')"
+          export COMMIT_AUTHOR_NAME="${APP_SLUG}[bot]"
+          export COMMIT_AUTHOR_EMAIL="${bot_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          # Credencial somente no ambiente do processo; nada e gravado em .git/config.
+          basic="$(printf 'x-access-token:%s' "$APP_TOKEN" | base64 -w0)"
+          echo "::add-mask::$basic"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $basic"
+          "$RUNNER_TEMP/gitops-yaml/bin/python" "$GITHUB_WORKSPACE/scripts/ci/promote_cutover.py"
 
       - name: Publish update summary
         shell: bash
@@ -540,10 +609,21 @@ jobs:
           PR_URL: ${{ steps.pull-request.outputs.pull-request-url }}
           IMAGE: ${{ inputs.image }}
           DIGEST: ${{ inputs.image-digest }}
+          PRODUCTION_COMMIT: ${{ steps.production.outputs.commit }}
+          PRODUCTION_ENABLED: ${{ steps.production-gate.outputs.enabled }}
+          PRODUCTION_HELD: ${{ steps.production.outputs.held }}
         run: |
           set -euo pipefail
+          if [[ "$PRODUCTION_ENABLED" != true ]]; then
+            production="desativada para este produto"
+          elif [[ "$PRODUCTION_HELD" == true ]]; then
+            production="retida ate a confirmacao das migrations"
+          else
+            production="${PRODUCTION_COMMIT:-sem alteracao}"
+          fi
           {
             echo "Imagem: $IMAGE@$DIGEST"
+            echo "Producao (deploy/k3s-cutover-169): $production"
             if [[ -n "$PR_URL" ]]; then
               echo "PR: $PR_URL"
             else
@@ -963,17 +1043,94 @@ jobs:
             - Frontend: digest verificado no GHCR, com atestacoes de proveniencia e SBOM SPDX 2.3
             - Workflow receptor: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
-            **Nao representa aprovacao de homologacao e nao autoriza promocao a producao.**
-            Requer revisao humana; ArgoCD segue a politica configurada no ambiente.
+            Requer revisao humana. Se a promocao de producao estiver ativada para o produto, a mesma
+            execucao grava os dois digests em `deploy/k3s-cutover-169` (overlay `cutover`) num unico commit.
+
+      - name: Check production promotion switch
+        id: production-gate
+        shell: bash
+        env:
+          APPLICATION: ${{ inputs.application }}
+          ENABLED_APPLICATIONS: ${{ vars.PRODUCTION_PROMOTION_APPLICATIONS }}
+        run: |
+          set -euo pipefail
+          # Lista separada por virgulas; vazia ou ausente desliga a producao de todos.
+          enabled=false
+          IFS=',' read -r -a apps <<< "${ENABLED_APPLICATIONS:-}"
+          for app in "${apps[@]}"; do
+            app="${app//[[:space:]]/}"
+            case "$app" in
+              ''|apae-geral|apae-atendimento|apae-gestao-escolar|site-comemorativo) ;;
+              *) echo "::error::Produto desconhecido em PRODUCTION_PROMOTION_APPLICATIONS: $app"; exit 1 ;;
+            esac
+            if [[ "$app" == "$APPLICATION" ]]; then
+              enabled=true
+            fi
+          done
+          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
+          if [[ "$enabled" != true ]]; then
+            echo "Promocao de producao desativada para $APPLICATION; homologacao segue normalmente."
+          fi
+
+      - name: Checkout production manifests
+        id: production-manifests
+        if: steps.production-gate.outputs.enabled == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: IFPBEsp/APAE-INFRA
+          ref: deploy/k3s-cutover-169
+          path: cutover
+          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
+
+      - name: Promote verified digests to production
+        id: production
+        if: steps.production-gate.outputs.enabled == 'true'
+        shell: bash
+        working-directory: cutover
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          APPLICATION: ${{ inputs.application }}
+          SOURCE_REPOSITORY: ${{ inputs.source-repository }}
+          SOURCE_COMMIT: ${{ inputs.source-commit }}
+          PRODUCTION_BRANCH: deploy/k3s-cutover-169
+          VERIFICATION_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          TARGETS_JSON="$(jq -c '[.images.backend, .images.frontend | {image, digest}]' "$RUNNER_TEMP/verified-release-input.json")"
+          export TARGETS_JSON
+          bot_id="$(gh api --method GET "users/${APP_SLUG}[bot]" --jq '.id')"
+          export COMMIT_AUTHOR_NAME="${APP_SLUG}[bot]"
+          export COMMIT_AUTHOR_EMAIL="${bot_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          # Credencial somente no ambiente do processo; nada e gravado em .git/config.
+          basic="$(printf 'x-access-token:%s' "$APP_TOKEN" | base64 -w0)"
+          echo "::add-mask::$basic"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $basic"
+          "$RUNNER_TEMP/gitops-yaml/bin/python" "$GITHUB_WORKSPACE/scripts/ci/promote_cutover.py"
 
       - name: Publish candidate summary
         shell: bash
         env:
           PR_URL: ${{ steps.pull-request.outputs.pull-request-url }}
           CANDIDATE: ${{ steps.release-update.outputs.candidate }}
+          PRODUCTION_COMMIT: ${{ steps.production.outputs.commit }}
+          PRODUCTION_ENABLED: ${{ steps.production-gate.outputs.enabled }}
+          PRODUCTION_HELD: ${{ steps.production.outputs.held }}
         run: |
           set -euo pipefail
+          if [[ "$PRODUCTION_ENABLED" != true ]]; then
+            production="desativada para este produto"
+          elif [[ "$PRODUCTION_HELD" == true ]]; then
+            production="retida ate a confirmacao das migrations"
+          else
+            production="${PRODUCTION_COMMIT:-sem alteracao}"
+          fi
           echo "Registro candidato: $CANDIDATE" >> "$GITHUB_STEP_SUMMARY"
+          echo "Producao (deploy/k3s-cutover-169): $production" >> "$GITHUB_STEP_SUMMARY"
           if [[ -n "$PR_URL" ]]; then
             echo "PR: $PR_URL" >> "$GITHUB_STEP_SUMMARY"
           else
