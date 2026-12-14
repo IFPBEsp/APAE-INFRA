@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: apae-prod
+resources:
+- ../prod
+images:
+- name: ghcr.io/ifpbesp/apae-atendimento-backend
+  newName: docker.io/apae-local/apae-atendimento-backend
+  digest: sha256:355ea7b452c4344ad2733ad9f15a6933bd7ceef8ab6772103361069176d28c77
+- name: ghcr.io/ifpbesp/apae-atendimento-frontend
+  newName: docker.io/apae-local/apae-atendimento-frontend
+  digest: sha256:7041c68d03cdad57f6e93aaab122ace55d133d991f336f79a1fc0d2441a12f0f
+replicas:
+- name: atendimento
+  count: 1
+- name: atendimento-app
+  count: 1
+patches:
+- path: local-images.yaml

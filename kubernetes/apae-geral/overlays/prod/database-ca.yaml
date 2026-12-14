@@ -1,0 +1,17 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  template:
+    spec:
+      containers:
+      - name: api
+        volumeMounts:
+        - name: postgresql-ca
+          mountPath: /etc/apae-db
+          readOnly: true
+      volumes:
+      - name: postgresql-ca
+        configMap:
+          name: postgresql-client-ca

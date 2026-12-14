@@ -1,0 +1,21 @@
+$kind: http-request
+name: Postagens publicadas no Site
+order: 6000
+method: GET
+url: '{{app_url}}/site-comemorativo/api/TimelinePost?page=1&limit=1'
+queryParams:
+  - key: page
+    value: '1'
+  - key: limit
+    value: '1'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test('A API consulta as postagens', function () {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json().data).to.be.an('array');
+      });
+      pm.test('A paginação tem o limite solicitado', function () {
+        pm.expect(pm.response.json().meta.itemsPerPage).to.equal(1);
+      });

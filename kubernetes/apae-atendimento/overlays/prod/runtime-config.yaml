@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: atendimento-config
+data:
+  DB_URL: jdbc:postgresql://postgresql.apae-data.svc.cluster.local:5432/apae?currentSchema=atendimento&sslmode=verify-full&sslrootcert=/etc/apae-db/ca.crt
+  BUCKET_NAME: apae-atendimento
+  SPRING_FLYWAY_ENABLED: 'false'
+  S3_ENDPOINT: http://minio.apae-storage.svc.cluster.local:9000
+  S3_EXTERNAL_ENDPOINT: https://s3.apaeesperanca.org.br
+  S3_REGION: us-east-1

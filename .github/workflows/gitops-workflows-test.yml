@@ -8,6 +8,7 @@ on:
       - 'argocd/**'
       - 'ansible/roles/argocd_bootstrap/tasks/bootstrap.yml'
       - 'tests/test_gateway_projects.py'
+      - 'tests/test_gateway_http_policies.py'
       - 'tests/test_main_image_policy.py'
       - 'tests/test_workflow_tooling.py'
       - 'tests/test_playwright_workflow.py'

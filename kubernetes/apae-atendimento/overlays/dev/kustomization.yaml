@@ -13,3 +13,6 @@ images:
   newTag: dev
 - name: ghcr.io/ifpbesp/apae-atendimento-frontend
   newTag: dev
+components:
+- ../../components/multipart-limit
+- ../../components/gateway-access

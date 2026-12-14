@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  template:
+    spec:
+      containers:
+      - name: api
+        imagePullPolicy: Never
+      enableServiceLinks: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: apae
+spec:
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  template:
+    spec:
+      containers:
+      - name: apae
+        imagePullPolicy: Never
+        resources:
+          requests:
+            cpu: 50m
+      enableServiceLinks: false

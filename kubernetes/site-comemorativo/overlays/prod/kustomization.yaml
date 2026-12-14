@@ -3,6 +3,7 @@ kind: Kustomization
 namespace: apae-prod
 resources:
 - ../../base
+- site-sealedsecret.yaml
 replicas:
 - name: site-comemorativo
   count: 0
@@ -11,3 +12,6 @@ images:
   newTag: unpublished
 components:
 - ../../components/gateway-access
+patches:
+- path: runtime-secret-ref.yaml
+- path: database-ca.yaml

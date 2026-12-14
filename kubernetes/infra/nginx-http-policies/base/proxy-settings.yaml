@@ -1,0 +1,30 @@
+apiVersion: gateway.nginx.org/v1alpha1
+kind: ProxySettingsPolicy
+metadata:
+  name: apae-geral-e-site-comemorativo-proxy
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: apae-geral
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: site-comemorativo
+  timeout:
+    connect: 5s
+    send: 120s
+    read: 120s
+---
+apiVersion: gateway.nginx.org/v1alpha1
+kind: ProxySettingsPolicy
+metadata:
+  name: gestao-escolar-proxy
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: gestao-escolar
+  timeout:
+    connect: 5s
+    send: 60s
+    read: 60s

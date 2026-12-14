@@ -27,5 +27,7 @@ spec:
       kind: SealedSecret
     - group: networking.k8s.io
       kind: NetworkPolicy
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
   orphanedResources:
     warn: true

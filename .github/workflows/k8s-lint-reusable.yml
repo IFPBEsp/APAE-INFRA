@@ -27,6 +27,12 @@ on:
         type: boolean
         default: false
 
+      nginx-gateway-policy-schemas:
+        description: "Valida políticas HTTP com os schemas da revisão fixada do NGINX Gateway Fabric"
+        required: false
+        type: boolean
+        default: false
+
 permissions:
   contents: read
 
@@ -171,6 +177,7 @@ jobs:
           KUBERNETES_VERSION: ${{ inputs.kubernetes-version }}
           IGNORE_MISSING_SCHEMAS: ${{ inputs.ignore-missing-schemas }}
           KUSTOMIZE_PATHS: ${{ inputs.kustomize-paths }}
+          NGF_POLICY_SCHEMAS: ${{ inputs.nginx-gateway-policy-schemas }}
           K8S_SCHEMA_REVISION: "11639286f15b208b6c7f1f93bc2c1a70f42cfbcb"
           CRD_CATALOG_REVISION: "866b2653a5334db9aed20ad74701e20fd464471b"
         run: |
@@ -186,6 +193,37 @@ jobs:
             -schema-location "https://raw.githubusercontent.com/datreeio/CRDs-catalog/${CRD_CATALOG_REVISION}/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
             -schema-location "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/${K8S_SCHEMA_REVISION}/{{.NormalizedKubernetesVersion}}/{{.ResourceKind}}{{.KindSuffix}}.json"
           )
+
+          if [[ "$NGF_POLICY_SCHEMAS" == "true" ]]; then
+            schema_dir="$RUNNER_TEMP/ngf-policy-schemas"
+            "$RUNNER_TEMP/yamllint/bin/python" - "$schema_dir" <<'PY'
+          import json
+          from pathlib import Path
+          import re
+          import sys
+          from urllib.request import urlopen
+
+          import yaml
+
+          source = yaml.safe_load(Path("argocd/apps/infra/nginx-gateway-fabric.yaml").read_text())["spec"]["source"]
+          revision = source["targetRevision"]
+          if not re.fullmatch(r"[0-9a-f]{40}", revision):
+              raise ValueError("A revisão do NGINX Gateway Fabric precisa ser um commit completo.")
+
+          schema_dir = Path(sys.argv[1]) / "gateway.nginx.org"
+          schema_dir.mkdir(parents=True)
+          upstream = f"https://raw.githubusercontent.com/nginx/nginx-gateway-fabric/{revision}/config/crd/bases"
+          for resource in ("clientsettingspolicies", "proxysettingspolicies", "ratelimitpolicies"):
+              with urlopen(f"{upstream}/gateway.nginx.org_{resource}.yaml", timeout=20) as response:
+                  crd = yaml.safe_load(response)["spec"]
+              kind = crd["names"]["kind"].lower()
+              for version in crd["versions"]:
+                  if version["served"]:
+                      filename = schema_dir / f"{kind}_{version['name']}.json"
+                      filename.write_text(json.dumps(version["schema"]["openAPIV3Schema"]))
+          PY
+            args=(-schema-location "$schema_dir/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" "${args[@]}")
+          fi
 
           if [[ -n "$KUBERNETES_VERSION" ]]; then
             args+=(-kubernetes-version "$KUBERNETES_VERSION")

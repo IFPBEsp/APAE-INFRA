@@ -17,7 +17,8 @@ HTTPS da [#112](tls-gateway.md) e os Services das
 
 As rotas usam `parentRefs` para `nginx-gateway/apae-gateway`, seção `https`.
 O listener autoriza HTTPRoutes por meio do label de nome do namespace
-`apae-prod`. Os Services estão no namespace das respectivas rotas, portanto
+`apae-prod`, usado no corte da [#169](../cutover/README.md). Os Services estão
+no namespace das respectivas rotas, portanto
 as referências aos backends são locais. O listener HTTP continua com o
 redirect para HTTPS e o desafio ACME da #112.
 
@@ -46,7 +47,7 @@ redirect para HTTPS e o desafio ACME da #112.
   [#450](https://github.com/IFPBEsp/APAE-atendimento/issues/450),
   [#451](https://github.com/IFPBEsp/APAE-atendimento/issues/451).
 
-## Revisão e sincronização GitOps
+## Procedimento de ensaio da #113
 
 1. Revisar o PR e os checks de lint e GitOps. Os testes renderizam os overlays
    das Applications e conferem hostname, listener, regras de prefixo,
@@ -77,8 +78,9 @@ redirect para HTTPS e o desafio ACME da #112.
    do sync para preservar a capacidade em execução.
    Revisar o diff e sincronizar cada Application manualmente, por produto,
    com prune desativado. Se a janela exigir liberar o hostname somente
-   depois de validar os pods, sincronizar ConfigMaps, Services e Deployments
-   antes da HTTPRoute. Confirmar o rollout, os valores de ambiente dos
+   depois de validar os pods, sincronizar NetworkPolicies e ConfigMaps
+   antes dos Deployments e sincronizar os Services antes da HTTPRoute.
+   Confirmar o rollout, os valores de ambiente dos
    backends e os EndpointSlices prontos antes de liberar ou testar a rota.
 5. Conferir a entrada do Gateway nas condições de cada HTTPRoute. O comando
    a seguir exige um único parent com o controlador esperado e condições da

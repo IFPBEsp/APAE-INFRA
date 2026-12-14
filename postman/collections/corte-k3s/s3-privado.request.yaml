@@ -1,0 +1,11 @@
+$kind: http-request
+name: Acesso S3 sem assinatura
+order: 5000
+method: GET
+url: '{{s3_url}}/apae-atendimento/objeto-de-verificacao'
+scripts:
+- type: afterResponse
+  code: "pm.test('Status esperado', function () {\n  pm.response.to.have.status(403);\n\
+    });\npm.test('Conte\xFAdo servido pelo destino esperado', function () {\n  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/xml');\n\
+    });\n"
+  language: text/javascript

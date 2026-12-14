@@ -1,0 +1,14 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nginx-http-policies-dev
+  namespace: argocd
+spec:
+  project: apae
+  source:
+    repoURL: https://github.com/IFPBEsp/APAE-INFRA.git
+    targetRevision: main
+    path: kubernetes/infra/nginx-http-policies
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: apae-dev

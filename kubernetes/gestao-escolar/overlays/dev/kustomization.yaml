@@ -13,3 +13,7 @@ images:
   newTag: dev
 - name: ghcr.io/ifpbesp/apae-gestao-escolar-frontend
   newTag: dev
+components:
+- ../../components/gateway-access
+patches:
+- path: sem-rota-publica.yaml

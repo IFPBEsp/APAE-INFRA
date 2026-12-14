@@ -1,0 +1,11 @@
+$kind: http-request
+name: "P\xE1gina p\xFAblica do Site Comemorativo"
+order: 4000
+method: GET
+url: '{{app_url}}/site-comemorativo'
+scripts:
+- type: afterResponse
+  code: "pm.test('Status esperado', function () {\n  pm.response.to.have.status(200);\n\
+    });\npm.test('Conte\xFAdo servido pelo destino esperado', function () {\n  pm.expect(pm.response.headers.get('Content-Type')).to.include('text/html');\n\
+    });\n"
+  language: text/javascript

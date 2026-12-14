@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: apae-prod
+resources:
+- ../prod
+images:
+- name: ghcr.io/ifpbesp/apae-site-comemorativo
+  newName: docker.io/apae-local/apae-site-comemorativo
+  digest: sha256:d77937ee568ee28f027fb2088832060a9f5c6382aafa4688b79b940a17071a21
+replicas:
+- name: site-comemorativo
+  count: 1
+patches:
+- path: local-images.yaml

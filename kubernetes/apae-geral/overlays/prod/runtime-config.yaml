@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: api-config
+data:
+  DB_URL: jdbc:postgresql://postgresql.apae-data.svc.cluster.local:5432/apae?currentSchema=apae_geral&sslmode=verify-full&sslrootcert=/etc/apae-db/ca.crt
+  MINIO_URL: http://minio.apae-storage.svc.cluster.local:9000
+  SPRING_FLYWAY_ENABLED: 'false'
+  MINIO_PUBLIC_URL: https://s3.apaeesperanca.org.br
+  CORS_ALLOWED_ORIGINS: https://apaeesperanca.org.br
+  APP_FRONTEND_RESET_PASSWORD_URL: https://apaeesperanca.org.br/apae-geral/auth/reset-password
+  API_PORT: '8080'

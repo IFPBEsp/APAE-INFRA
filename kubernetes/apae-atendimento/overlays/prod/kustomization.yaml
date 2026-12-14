@@ -3,6 +3,7 @@ kind: Kustomization
 namespace: apae-prod
 resources:
 - ../../base
+- atendimento-sealedsecret.yaml
 replicas:
 - name: atendimento
   count: 0
@@ -14,4 +15,10 @@ images:
 - name: ghcr.io/ifpbesp/apae-atendimento-frontend
   newTag: unpublished
 components:
+- ../../components/gateway-access
+- ../../components/multipart-limit
 - ../../components/public-route
+patches:
+- path: runtime-config.yaml
+- path: runtime-secret-ref.yaml
+- path: database-ca.yaml
