@@ -20,7 +20,7 @@ patches:
       group: gateway.networking.k8s.io
       version: v1
       kind: HTTPRoute
-      name: gestao-escolar
+      name: gestao-escolar|site-comemorativo
     patch: |-
       - op: add
         path: /spec/rules/1/filters/-

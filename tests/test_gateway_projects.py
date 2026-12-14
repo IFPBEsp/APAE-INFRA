@@ -111,12 +111,23 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
             {'type': 'RequestRedirect', 'requestRedirect': {'scheme': 'https', 'statusCode': 302}},
         ])
         staging_cert = resources['Certificate', 'apae-staging-tls']
-        public_cert = resources['Certificate', 'apae-public-tls']
+        public_cert = resources['Certificate', 'apae-domain-tls']
         self.assertNotEqual(staging_cert['secretName'], public_cert['secretName'])
         self.assertEqual(listeners['https']['tls']['certificateRefs'][0]['name'], public_cert['secretName'])
         self.assertEqual(staging_cert['dnsNames'], public_cert['dnsNames'])
         self.assertEqual(public_cert['dnsNames'], [listeners['https']['hostname']])
         self.assertEqual(public_cert['dnsNames'], redirect['hostnames'])
+        https = {name: item for name, item in listeners.items() if item['protocol'] == 'HTTPS'}
+        self.assertEqual(set(https), {'https', 'https-s3', 'https-apae-geral', 'https-atendimento',
+                                      'https-gestao-escolar', 'https-site-comemorativo'})
+        for name, listener in https.items():
+            with self.subTest(listener=name):
+                secret = listener['tls']['certificateRefs'][0]['name']
+                self.assertNotEqual(secret, staging_cert['secretName'])
+                certificate = resources['Certificate', secret]
+                self.assertEqual(certificate['secretName'], secret)
+                self.assertEqual(certificate['issuerRef']['name'], public_cert['issuerRef']['name'])
+                self.assertIn(listener['hostname'], certificate['dnsNames'])
         for name in (staging_cert['issuerRef']['name'], public_cert['issuerRef']['name']):
             with self.subTest(issuer=name):
                 solver = resources['Issuer', name]['acme']['solvers'][0]['http01']['gatewayHTTPRoute']
@@ -131,7 +142,8 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
 
         gateway = next(resource for resource in render('kubernetes/infra/nginx-gateway-tls/production')
                        if resource['kind'] == 'Gateway')
-        listener = next(item for item in gateway['spec']['listeners'] if item['name'] == 'https')
+        listeners = {item['name']: item for item in gateway['spec']['listeners']}
+        listener = listeners['https']
         self.assertEqual(listener['allowedRoutes'], {
             'namespaces': {
                 'from': 'Selector',
@@ -147,6 +159,21 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
             ],
             'site-comemorativo': [('/site-comemorativo', 'site-comemorativo', 3000)],
             'apae-atendimento': [('/atendimento', 'atendimento-app', 3000)],
+        }
+        # O site responde na raiz do dominio; o subdominio dele so redireciona.
+        aliases = {
+            'apae-geral': 'https-apae-geral',
+            'gestao-escolar': 'https-gestao-escolar',
+            'apae-atendimento': 'https-atendimento',
+        }
+        for alias in aliases.values():
+            expression, = listeners[alias]['allowedRoutes']['namespaces']['selector']['matchExpressions']
+            self.assertEqual(sorted(expression['values']), ['apae-prod', 'nginx-gateway'])
+        request_filter = {
+            'type': 'RequestHeaderModifier',
+            'requestHeaderModifier': {
+                'remove': ['Forwarded', 'X-Forwarded-For', 'X-Forwarded-Prefix'],
+            },
         }
         for environment in ('dev', 'prod'):
             namespace = f'apae-{environment}'
@@ -174,26 +201,33 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
                     route = routes[0]
                     self.assertEqual(route['metadata']['name'], product)
                     self.assertEqual(route['metadata']['namespace'], namespace)
+                    sections = [listener['name']] + ([aliases[product]] if product in aliases else [])
+                    expected = [
+                        {
+                            'matches': [{'path': {'type': 'PathPrefix', 'value': prefix}}],
+                            'filters': [request_filter],
+                            'backendRefs': [{'name': name, 'port': port}],
+                        }
+                        for prefix, name, port in rules
+                    ]
+                    if product == 'site-comemorativo':
+                        expected.append({
+                            'matches': [{'path': {'type': 'Exact', 'value': '/'}}],
+                            'filters': [{
+                                'type': 'URLRewrite',
+                                'urlRewrite': {'path': {'type': 'ReplaceFullPath',
+                                                        'replaceFullPath': '/site-comemorativo'}},
+                            }, request_filter],
+                            'backendRefs': [{'name': 'site-comemorativo', 'port': 3000}],
+                        })
                     self.assertEqual(route['spec'], {
                         'parentRefs': [{
                             'name': gateway['metadata']['name'],
                             'namespace': gateway['metadata']['namespace'],
-                            'sectionName': listener['name'],
-                        }],
-                        'hostnames': [listener['hostname']],
-                        'rules': [
-                            {
-                                'matches': [{'path': {'type': 'PathPrefix', 'value': prefix}}],
-                                'filters': [{
-                                    'type': 'RequestHeaderModifier',
-                                    'requestHeaderModifier': {
-                                        'remove': ['Forwarded', 'X-Forwarded-For', 'X-Forwarded-Prefix'],
-                                    },
-                                }],
-                                'backendRefs': [{'name': name, 'port': port}],
-                            }
-                            for prefix, name, port in rules
-                        ],
+                            'sectionName': section,
+                        } for section in sections],
+                        'hostnames': [listeners[section]['hostname'] for section in sections],
+                        'rules': expected,
                     })
                     services = {resource['metadata']['name']: resource
                                 for resource in resources if resource['kind'] == 'Service'}

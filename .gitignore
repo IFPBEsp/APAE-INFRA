@@ -20,3 +20,7 @@ crash.*.log
 # Ansible
 ansible/.collections/
 ansible/.cache/
+
+# Python
+__pycache__/
+*.pyc
