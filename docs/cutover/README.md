@@ -58,6 +58,7 @@ Referências dos procedimentos de dados e publicação:
 - [Migração PostgreSQL na #167](https://github.com/IFPBEsp/APAE-INFRA/pull/199)
 - [Migração e verificação S3 na #168](https://github.com/IFPBEsp/APAE-INFRA/pull/203)
 - [Backup e recuperação na #108](https://github.com/IFPBEsp/APAE-INFRA/issues/108)
+- [Pull privado no GHCR e transição das imagens locais em `cutover`](ghcr-pull.md)
 - [Homologação, promoção e rollback de imagens](../workflows/releases-gitops.md)
 
 ## Sequência de sincronização e configuração

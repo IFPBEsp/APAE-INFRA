@@ -17,3 +17,4 @@ replicas:
   count: 1
 patches:
 - path: local-images.yaml
+- path: ghcr-pull.yaml

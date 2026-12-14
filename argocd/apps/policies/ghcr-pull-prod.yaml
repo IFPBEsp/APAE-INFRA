@@ -1,0 +1,17 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ghcr-pull-prod
+  namespace: argocd
+spec:
+  project: apae
+  source:
+    repoURL: https://github.com/IFPBEsp/APAE-INFRA.git
+    targetRevision: deploy/k3s-cutover-169
+    path: kubernetes/infra/ghcr-pull/production
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: apae-prod
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=false

@@ -1,0 +1,19 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gestao-escolar-backend
+spec:
+  template:
+    spec:
+      imagePullSecrets:
+      - name: ghcr-pull
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gestao-escolar-frontend
+spec:
+  template:
+    spec:
+      imagePullSecrets:
+      - name: ghcr-pull
