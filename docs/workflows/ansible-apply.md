@@ -58,15 +58,13 @@ Os inputs do `workflow_dispatch` são do tipo `choice`, e o `apply-plan.sh` recu
 | `k3s-preflight` | `k3s-preflight.yml` | `check.yml` | não |
 | `k3s-verify` | `k3s-verify.yml` | `check.yml` | não |
 | `argocd` | `argocd.yml` | `check.yml`, `k3s-verify.yml` | sim |
-| `configure-runtime-tls` | `configure-runtime-tls.yml` | `check.yml` | não |
 
 - **Tags:** apenas `todas` (sem `--tags`). Nenhuma role define tags hoje; para liberar uma, adicione-a em `tags_for_selection` e nas opções do input `tags`, no mesmo PR.
 - **Inventários:** apenas `production` → Environment `production`, host `apae-prod`.
 - **Fora da allowlist de propósito:**
-  - `activate-compose.yml` e `activate-cluster.yml`: a alternância é manual pelo administrador, conforme a #140;
-  - `k3s.yml`: a role inicia e habilita o serviço do k3s sem consultar o modo ativo nem a trava da alternância (`/run/lock/apae-runtime-mode`). Com o modo Compose ativo, subiria o cluster e competiria pela memória das aplicações. A instalação e a atualização do k3s continuam manuais, com o modo cluster ativo e fora deste workflow;
+  - `k3s.yml`: a instalação e a atualização do k3s continuam manuais, fora deste workflow;
   - `k3s-smoke-test.yml`: cria recursos temporários no cluster.
-- O `push` usa só a base do host, que independe do modo de execução. O perfil `argocd` também depende do cluster ativo: só o dispare com o modo cluster em uso.
+- O `push` usa só a base do host. O perfil `argocd` depende do cluster k3s ativo.
 
 Para incluir um playbook, altere `playbooks_for_profile`, o input `playbook` e a tabela acima no mesmo PR, e adicione o caso em `tests/test_ansible_apply_plan.py`.
 

@@ -30,8 +30,6 @@ on:
       - '.github/workflows/promote-release.yml'
       - '.github/workflows/rollback-release.yml'
       - 'scripts/ci/**'
-      - 'tests/test_runtime_tls.py'
-      - 'ansible/roles/runtime_mode/templates/**'
       - 'ansible/inventories/production/group_vars/production.yml'
       - 'tests/test_ansible_apply_plan.py'
       - 'tests/test_backup.py'
@@ -53,11 +51,8 @@ jobs:
           persist-credentials: false
       - name: Set up approved Kustomize
         uses: $/.github/actions/setup-kustomize
-      - name: Test GitOps validation and runtime TLS
+      - name: Test GitOps validation
         shell: bash
-        env:
-          # The Compose/k3s behaviour suite runs in runtime-mode-test.yml.
-          RUNTIME_MODE_TESTS_SKIP: "1"
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/gitops-tests"

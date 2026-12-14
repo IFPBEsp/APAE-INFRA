@@ -50,8 +50,6 @@ on:
       - '.github/workflows/promote-release.yml'
       - '.github/workflows/rollback-release.yml'
       - 'scripts/ci/**'
-      - 'tests/test_runtime_tls.py'
-      - 'ansible/roles/runtime_mode/templates/**'
       - 'ansible/inventories/production/group_vars/production.yml'
       - 'tests/test_ansible_apply_plan.py'
       - 'ansible/scripts/apply-plan.sh'
