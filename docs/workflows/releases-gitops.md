@@ -18,8 +18,11 @@ O nome do overlay `dev` identifica homologação, não uma branch de origem.
 | `site-comemorativo` | `site-comemorativo` | imagem única |
 
 Todos os PRs de atualização de homologação, registro de aprovação, promoção e
-rollback têm como destino `main`. Uma notificação comum só pode alterar
-`overlays/dev` e o registro candidato; não altera `overlays/prod`.
+rollback têm como destino `main`. Uma notificação comum altera `overlays/dev` e
+o registro candidato por PR; não altera `overlays/prod`. Durante o corte, a
+mesma execução grava os digests verificados em `overlays/cutover` na branch
+`deploy/k3s-cutover-169`, sem PR (veja
+[Produção automática durante o corte](#produção-automática-durante-o-corte)).
 As tags `sha-<7 primeiros caracteres do commit>` servem para consulta. Os
 overlays e a promoção usam os digests completos.
 
@@ -197,6 +200,114 @@ sudo k3s kubectl -n apae-prod get pods -o \
 
 O histórico do Git demonstra a configuração anterior, não uma implantação
 bem-sucedida: manter também a evidência da sincronização e da saúde do cluster.
+
+## Produção automática durante o corte
+
+Decisão da squad (#226): um merge na `main` de um produto atualiza a produção
+do corte sem aprovação humana. O Argo CD de produção lê
+`deploy/k3s-cutover-169` com `kubernetes/<produto>/overlays/cutover`.
+
+### Ativação por produto (desligada por padrão)
+
+A variável `PRODUCTION_PROMOTION_APPLICATIONS` do APAE-INFRA (repositório ou
+environment `gitops-image-updater`) lista, separados por vírgula, os produtos
+com produção automática: `apae-geral`, `apae-atendimento`,
+`apae-gestao-escolar` ou `site-comemorativo`. Vazia ou ausente, nenhum produto
+é promovido. Um nome desconhecido falha a execução.
+
+A variável controla somente o checkout de `deploy/k3s-cutover-169` e o push de
+produção. A homologação (verificações, overlay `dev` e PR para a `main`) segue
+igual. Para um rollback de um produto, retire o nome dele da lista: o bot para
+de gravar digests na branch do corte, e a homologação continua.
+
+Ative um produto somente depois de:
+
+1. Validar no k3s o pull da imagem privada do GHCR com o `ghcr-pull` do PR #229
+   (Pod em `Running` com o digest do GHCR).
+2. Trocar `imagePullPolicy: Never` por `IfNotPresent` no patch
+   `local-images.yaml` do produto, num PR próprio. O patch continua no overlay.
+   O Site migra primeiro. O Geral só migra quando a `main` do produto tiver o
+   patch de `annual-registry-url`.
+3. Resolver a incompatibilidade do sync automático (#225) com o backup da #108.
+4. Registrar as migrations já aplicadas em produção (ver abaixo).
+
+### Fluxo
+
+Na mesma execução do receptor, depois de todas as verificações (HEAD da `main`
+do produto, tag e digest no GHCR, proveniência, SBOM, Cosign e nova conferência
+do HEAD) e da abertura do PR de homologação, se o produto estiver ativado:
+
+1. O checkout de `deploy/k3s-cutover-169` é feito com o token do App de PRs,
+   sem persistir credenciais.
+2. `scripts/ci/promote_cutover.py` lista as migrations do commit de origem pela
+   API do GitHub e compara com `migrations-confirmed.txt` no overlay `cutover`.
+   Se alguma não estiver confirmada, a promoção fica retida: sem commit, com
+   aviso no run e `held=true`. A homologação não é afetada.
+3. O script grava `newName: ghcr.io/ifpbesp/<imagem>` e o digest verificado nas
+   regras `images` do overlay `cutover`. Releases conjuntas gravam frontend e
+   backend no mesmo commit.
+4. O `kustomize build` é executado antes e depois. A edição falha e restaura o
+   arquivo se faltar a regra da imagem, se outra imagem mudar, se algum
+   container do produto continuar com `imagePullPolicy: Never` ou se o Pod não
+   referenciar `imagePullSecrets: ghcr-pull`, no próprio spec ou no
+   ServiceAccount renderizado pelo overlay. `IfNotPresent` e `Always` são
+   aceitos.
+5. Imediatamente antes do push, o HEAD da `main` do produto é conferido de novo.
+6. O push é feito sem força. Se outra execução avançou a branch, o script busca
+   o novo HEAD, reaplica a edição e tenta outra vez (até três tentativas).
+   Uma nova entrega com os mesmos digests não gera commit.
+
+O commit é autorado pelo bot do App e registra o repositório, o commit de
+origem, os digests e a execução do receptor. Com o sync automático das
+Applications de produto (PR #225), esse commit chega ao cluster sem ação manual.
+
+### Migrations confirmadas
+
+No corte, o Flyway fica desligado nos backends (`SPRING_FLYWAY_ENABLED: false`)
+e as migrations rodam em Jobs com credencial própria. Por isso o receptor não
+publica uma imagem cujo schema ainda não existe em produção.
+
+| Produto | Diretório no repositório do produto | Item registrado |
+| --- | --- | --- |
+| Geral | `apps/api/src/main/resources/db/migration` | arquivo `.sql` |
+| Atendimento | `backend/atendimento/src/main/resources/db/migration` | arquivo `.sql` |
+| Gestão Escolar | `api/src/main/resources/db/migration` | arquivo `.sql` |
+| Site | `prisma/migrations` | pasta da migration |
+
+Depois que o Job de migration terminar e o schema for conferido, quem operou o
+Job acrescenta os itens em
+`kubernetes/<produto>/overlays/cutover/migrations-confirmed.txt` (um por
+linha; `#` inicia comentário) na `deploy/k3s-cutover-169`. A próxima entrega da
+`main`, ou um novo disparo do mesmo commit, promove a imagem. Sem o arquivo, uma
+release com qualquer migration fica retida. Se o diretório de migrations sumir
+do produto, a promoção falha, para a regra ser revisada.
+
+Para listar as migrations de um commit (exemplo com o Geral):
+
+```bash
+gh api "repos/IFPBEsp/APAE/git/trees/<commit>?recursive=1" \
+  --jq '.tree[].path | select(startswith("apps/api/src/main/resources/db/migration/") and endswith(".sql"))
+        | ltrimstr("apps/api/src/main/resources/db/migration/")'
+```
+
+### Pré-requisitos do App
+
+- Secrets `IMAGE_UPDATER_APP_ID` e `IMAGE_UPDATER_APP_PRIVATE_KEY` válidos no
+  environment `gitops-image-updater` e App instalado no APAE-INFRA com
+  `Contents: write`. A branch do corte não é protegida; se ganhar regras, o App
+  precisa de bypass para push direto.
+- Callers dos produtos chamando o reutilizável em `@main` e notificando a INFRA.
+
+### Interrupção e rollback
+
+Para parar a produção de um produto, retire-o de
+`PRODUCTION_PROMOTION_APPLICATIONS`. Desabilitar o workflow **Dispatch Update
+Image Overlay** também interromperia a homologação, e desligar só o sync
+automático deixaria o bot gravando digests na branch do corte. Para rollback
+durante o corte, desative o produto e depois reverta o commit do bot na
+`deploy/k3s-cutover-169`. Os registros `releases/approved` e a promoção para
+`overlays/prod` na `main` continuam valendo para o desenho final, depois do
+corte.
 
 ## Evidências para encerrar a #106
 
