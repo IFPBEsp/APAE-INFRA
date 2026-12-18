@@ -21,8 +21,12 @@
 #   - k3s_version e k3s_sha256 vêm de
 #     inventories/production/group_vars/all.yml e devem ser alterados por PR.
 #     Não use -e para divergir do Git.
-#   - Modo cluster ativo e ausência da trava /run/lock/apae-runtime-mode.
+#   - Modo cluster ativo. O playbook adquire a trava exclusiva
+#     /run/lock/apae-runtime-mode antes de ler o modo e a libera no always.
 #   - Backup recuperável validado conforme ansible/docs/backup-recovery.md.
+#   - k3s_upgrade_binary_rollback=true só é aceito dentro da mesma minor.
+#     Em mudança de minor, uma falha pós-substituição exige restauração do
+#     snapshot anterior do datastore.
 #
 # Referência: Issue #117
 
@@ -35,6 +39,17 @@
 
   vars:
     k3s_upgrade_binary_rollback: false
+    k3s_binary_path: /usr/local/bin/k3s
+    k3s_upgrade_service_name: k3s
+    k3s_upgrade_service_path: /etc/systemd/system/k3s.service
+    k3s_upgrade_api_host: 127.0.0.1
+    k3s_upgrade_api_port: 6443
+    k3s_upgrade_lock_directory: >-
+      {{ runtime_mode_lock_directory | default('/run/lock/apae-runtime-mode') }}
+    k3s_upgrade_runtime_mode_path: >-
+      {{ runtime_mode_state_file | default('/var/lib/apae/runtime-mode') }}
+    k3s_upgrade_download_url: >-
+      https://github.com/k3s-io/k3s/releases/download/{{ k3s_version | replace('+', '%2B') }}/k3s
 
   tasks:
     - name: Gerar timestamp do upgrade
@@ -42,9 +57,19 @@
         k3s_upgrade_timestamp: "{{ lookup('pipe', 'date -u +%Y%m%dT%H%M%SZ') }}"
         k3s_upgrade_binary_replaced: false
 
-    - name: Definir caminho do binário temporário
+    - name: Definir caminhos do upgrade
       ansible.builtin.set_fact:
-        k3s_upgrade_staged_path: "/usr/local/bin/k3s.upgrade-{{ k3s_upgrade_timestamp }}"
+        k3s_upgrade_staged_path: "{{ k3s_binary_path }}.upgrade-{{ k3s_upgrade_timestamp }}"
+        k3s_upgrade_previous_binary_path: "{{ k3s_binary_path }}.pre-upgrade-{{ k3s_upgrade_timestamp }}"
+
+    - name: Validar parâmetros da trava
+      ansible.builtin.assert:
+        that:
+          - not ansible_check_mode
+          - k3s_upgrade_lock_directory is match('^/run/lock/apae-[a-zA-Z0-9_-]+$')
+        fail_msg: >-
+          O upgrade não suporta --check e exige uma trava em
+          /run/lock/apae-*. Utilize --syntax-check para validar a sintaxe.
 
     - name: Exigir confirmação explícita do operador
       ansible.builtin.assert:
@@ -69,329 +94,365 @@
           - k3s_sha256 is match('^[a-fA-F0-9]{64}$')
         fail_msg: "Versão ou SHA-256 de destino ausente ou inválido."
 
-    - name: Registrar referências da intervenção
-      ansible.builtin.debug:
-        msg:
-          - "Referência da mudança: {{ k3s_upgrade_change_ref }}"
-          - "Referência do backup: {{ k3s_upgrade_backup_ref }}"
-          - "Versão de destino: {{ k3s_version }}"
-
-    - name: Verificar estado do modo de execução
-      ansible.builtin.stat:
-        path: /var/lib/apae/runtime-mode
-      register: k3s_upgrade_runtime_mode_file
-
-    - name: Ler modo de execução registrado
-      ansible.builtin.slurp:
-        src: /var/lib/apae/runtime-mode
-      register: k3s_upgrade_runtime_mode
-      when: k3s_upgrade_runtime_mode_file.stat.exists
-
-    - name: Exigir modo cluster quando o estado estiver registrado
-      ansible.builtin.assert:
-        that:
-          - (k3s_upgrade_runtime_mode.content | b64decode | trim) == 'cluster'
-        fail_msg: >-
-          O modo registrado em /var/lib/apae/runtime-mode não é 'cluster'.
-          Ative o modo cluster e confirme que o k3s está em execução antes
-          do upgrade.
-      when: k3s_upgrade_runtime_mode_file.stat.exists
-
-    - name: Avisar quando o estado do modo não estiver registrado
-      ansible.builtin.debug:
-        msg: >-
-          /var/lib/apae/runtime-mode não existe. Confirme manualmente que o
-          modo cluster está ativo e que o k3s está em execução.
-      when: not k3s_upgrade_runtime_mode_file.stat.exists
-
-    - name: Verificar trava da alternância Compose/k3s
-      ansible.builtin.stat:
-        path: /run/lock/apae-runtime-mode
-      register: k3s_upgrade_runtime_lock
-
-    - name: Exigir ausência de alternância em andamento
-      ansible.builtin.assert:
-        that:
-          - not k3s_upgrade_runtime_lock.stat.exists
-        fail_msg: >-
-          A trava /run/lock/apae-runtime-mode existe. Aguarde ou conclua a
-          alternância Compose/k3s antes do upgrade. Não remova a trava sem
-          confirmar que não há operação em andamento.
-
-    - name: Verificar existência do binário k3s
-      ansible.builtin.stat:
-        path: /usr/local/bin/k3s
-        checksum_algorithm: sha256
-        get_checksum: true
-      register: k3s_upgrade_binary
-
-    - name: Verificar existência do serviço k3s
-      ansible.builtin.stat:
-        path: /etc/systemd/system/k3s.service
-      register: k3s_upgrade_service_file
-
-    - name: Exigir instalação existente
-      ansible.builtin.assert:
-        that:
-          - k3s_upgrade_binary.stat.exists
-          - k3s_upgrade_service_file.stat.exists
-        fail_msg: >-
-          Este playbook atualiza uma instalação existente. Não é um fluxo
-          de instalação inicial.
-
-    - name: Consultar versão atualmente instalada
+    - name: Adquirir trava exclusiva da alternância Compose/k3s
       ansible.builtin.command:
-        cmd: /usr/local/bin/k3s --version
-      register: k3s_upgrade_current_version_output
-      changed_when: false
+        argv:
+          - mkdir
+          - --mode=0700
+          - --
+          - "{{ k3s_upgrade_lock_directory }}"
+      register: k3s_upgrade_lock_attempt
+      changed_when: k3s_upgrade_lock_attempt.rc == 0
+      failed_when: false
 
-    - name: Extrair versão atualmente instalada
-      ansible.builtin.set_fact:
-        k3s_upgrade_current_version: >-
-          {{ k3s_upgrade_current_version_output.stdout
-             | regex_search('v[0-9]+\.[0-9]+\.[0-9]+\+k3s[0-9]+') }}
-
-    - name: Validar formato da versão instalada
+    - name: Confirmar aquisição da trava exclusiva
       ansible.builtin.assert:
         that:
-          - k3s_upgrade_current_version is string
-          - k3s_upgrade_current_version is match('^v[0-9]+\.[0-9]+\.[0-9]+\+k3s[0-9]+$')
-        fail_msg: "Não foi possível identificar a versão instalada do k3s."
-
-    - name: Separar componentes das versões
-      ansible.builtin.set_fact:
-        k3s_upgrade_current_parts: >-
-          {{ k3s_upgrade_current_version
-             | regex_findall('^v([0-9]+)\.([0-9]+)\.([0-9]+)\+k3s([0-9]+)$')
-             | first | map('int') | list }}
-        k3s_upgrade_target_parts: >-
-          {{ k3s_version
-             | regex_findall('^v([0-9]+)\.([0-9]+)\.([0-9]+)\+k3s([0-9]+)$')
-             | first | map('int') | list }}
-
-    - name: Validar direção e distância do upgrade
-      ansible.builtin.assert:
-        that:
-          - k3s_upgrade_target_parts[0] == k3s_upgrade_current_parts[0]
-          - k3s_upgrade_target_parts[1] >= k3s_upgrade_current_parts[1]
-          - k3s_upgrade_target_parts[1] <= k3s_upgrade_current_parts[1] + 1
-          - >-
-            k3s_upgrade_target_parts[1] > k3s_upgrade_current_parts[1]
-            or
-            (k3s_upgrade_target_parts[1] == k3s_upgrade_current_parts[1]
-             and
-             (k3s_upgrade_target_parts[2] > k3s_upgrade_current_parts[2]
-              or
-              (k3s_upgrade_target_parts[2] == k3s_upgrade_current_parts[2]
-               and k3s_upgrade_target_parts[3] >= k3s_upgrade_current_parts[3])))
-          - k3s_version != k3s_upgrade_current_version
+          - k3s_upgrade_lock_attempt.rc == 0
         fail_msg: >-
-          Destino inválido: não são permitidos downgrade, mudança de major,
-          salto superior a uma minor version ou repetição da versão atual.
-          Faça upgrades sequenciais, uma minor version por vez.
-        success_msg: >-
-          Upgrade permitido de {{ k3s_upgrade_current_version }} para
-          {{ k3s_version }} segundo as regras locais de versionamento.
+          Não foi possível adquirir a trava exclusiva em
+          {{ k3s_upgrade_lock_directory }}. Outra alternância ou upgrade pode
+          estar em andamento. Aguarde a conclusão e não remova a trava sem
+          confirmar que não há operação ativa.
 
-    - name: Verificar serviço k3s ativo antes da manutenção
-      ansible.builtin.systemd_service:
-        name: k3s
-      register: k3s_upgrade_service_status
-      failed_when: >-
-        (k3s_upgrade_service_status.status.ActiveState | default('unknown'))
-        != 'active'
-
-    - name: Verificar nó Ready antes da manutenção
-      ansible.builtin.command:
-        cmd: >-
-          /usr/local/bin/k3s kubectl wait
-          --for=condition=Ready nodes --all --timeout=120s
-      changed_when: false
-
-    - name: Verificar deployments essenciais antes da manutenção
-      ansible.builtin.command:
-        cmd: >-
-          /usr/local/bin/k3s kubectl rollout status
-          deployment/{{ item }} -n kube-system --timeout=120s
-      loop:
-        - coredns
-        - local-path-provisioner
-        - metrics-server
-      changed_when: false
-
-    - name: Verificar criptografia de Secrets antes da manutenção
-      ansible.builtin.command:
-        cmd: /usr/local/bin/k3s secrets-encrypt status
-      register: k3s_upgrade_encryption
-      changed_when: false
-
-    - name: Exigir criptografia de Secrets habilitada
-      ansible.builtin.assert:
-        that:
-          - "'Encryption Status: Enabled' in k3s_upgrade_encryption.stdout"
-        fail_msg: "Criptografia de Secrets não está habilitada; upgrade bloqueado."
-
-    - name: Preparar binário e preservar versão anterior
+    - name: Executar upgrade e validação sob trava exclusiva
       block:
-        - name: Baixar binário de destino com validação SHA-256
-          ansible.builtin.get_url:
-            url: >-
-              https://github.com/k3s-io/k3s/releases/download/{{ k3s_version | replace('+', '%2B') }}/k3s
-            dest: "{{ k3s_upgrade_staged_path }}"
-            checksum: "sha256:{{ k3s_sha256 }}"
-            owner: root
-            group: root
-            mode: "0755"
+        - name: Registrar referências da intervenção
+          ansible.builtin.debug:
+            msg:
+              - "Referência da mudança: {{ k3s_upgrade_change_ref }}"
+              - "Referência do backup: {{ k3s_upgrade_backup_ref }}"
+              - "Versão de destino: {{ k3s_version }}"
 
-        - name: Consultar versão do binário baixado
-          ansible.builtin.command:
-            cmd: "{{ k3s_upgrade_staged_path }} --version"
-          register: k3s_upgrade_staged_version
-          changed_when: false
-
-        - name: Confirmar versão do binário baixado
-          ansible.builtin.assert:
-            that:
-              - k3s_version in k3s_upgrade_staged_version.stdout
-            fail_msg: "O binário baixado não corresponde à versão de destino."
-
-        - name: Preservar binário atualmente instalado
-          ansible.builtin.copy:
-            src: /usr/local/bin/k3s
-            dest: "/usr/local/bin/k3s.pre-upgrade-{{ k3s_upgrade_timestamp }}"
-            remote_src: true
-            owner: root
-            group: root
-            mode: "0755"
-
-        - name: Calcular SHA-256 do binário preservado
+        - name: Verificar estado do modo de execução
           ansible.builtin.stat:
-            path: "/usr/local/bin/k3s.pre-upgrade-{{ k3s_upgrade_timestamp }}"
-            checksum_algorithm: sha256
-            get_checksum: true
-          register: k3s_upgrade_previous_binary
+            path: "{{ k3s_upgrade_runtime_mode_path }}"
+          register: k3s_upgrade_runtime_mode_file
 
-        - name: Confirmar integridade do binário preservado
+        - name: Ler modo de execução registrado
+          ansible.builtin.slurp:
+            src: "{{ k3s_upgrade_runtime_mode_path }}"
+          register: k3s_upgrade_runtime_mode
+          when: k3s_upgrade_runtime_mode_file.stat.exists
+
+        - name: Exigir modo cluster quando o estado estiver registrado
           ansible.builtin.assert:
             that:
-              - k3s_upgrade_previous_binary.stat.checksum == k3s_upgrade_binary.stat.checksum
-            fail_msg: "A cópia do binário anterior não passou na validação SHA-256."
+              - (k3s_upgrade_runtime_mode.content | b64decode | trim) == 'cluster'
+            fail_msg: >-
+              O modo registrado em {{ k3s_upgrade_runtime_mode_path }} não é
+              'cluster'. Ative o modo cluster e confirme que o k3s está em
+              execução antes do upgrade.
+          when: k3s_upgrade_runtime_mode_file.stat.exists
 
-        - name: Substituir binário k3s pela versão validada
-          ansible.builtin.copy:
-            src: "{{ k3s_upgrade_staged_path }}"
-            dest: /usr/local/bin/k3s
-            remote_src: true
-            owner: root
-            group: root
-            mode: "0755"
-
-        - name: Registrar substituição do binário
-          ansible.builtin.set_fact:
-            k3s_upgrade_binary_replaced: true
-
-        - name: Reiniciar serviço k3s
-          ansible.builtin.systemd_service:
-            name: k3s
-            state: restarted
-            daemon_reload: true
-
-        - name: Aguardar API Kubernetes local
-          ansible.builtin.wait_for:
-            host: 127.0.0.1
-            port: 6443
-            state: started
-            timeout: 180
-            delay: 2
-
-        - name: Confirmar versão instalada após upgrade
-          ansible.builtin.command:
-            cmd: /usr/local/bin/k3s --version
-          register: k3s_upgrade_final_version
-          changed_when: false
-
-        - name: Validar versão final
-          ansible.builtin.assert:
-            that:
-              - k3s_version in k3s_upgrade_final_version.stdout
-            fail_msg: "A versão instalada após o reinício não corresponde ao destino."
-            success_msg: "k3s atualizado para {{ k3s_version }}."
-
-      rescue:
-        - name: Informar falha sem substituição do binário
+        - name: Avisar quando o estado do modo não estiver registrado
           ansible.builtin.debug:
             msg: >-
-              O upgrade falhou antes da substituição do binário. O k3s
-              permanece na versão anterior; não há rollback de binário a
-              executar. Verifique a causa antes de repetir.
-          when: not (k3s_upgrade_binary_replaced | default(false) | bool)
+              {{ k3s_upgrade_runtime_mode_path }} não existe. Confirme
+              manualmente que o modo cluster está ativo e que o k3s está em
+              execução.
+          when: not k3s_upgrade_runtime_mode_file.stat.exists
 
-        - name: Falhar sem tentar rollback de binário
-          ansible.builtin.fail:
-            msg: >-
-              Upgrade interrompido antes da substituição do binário. Nenhuma
-              alteração foi feita em /usr/local/bin/k3s. Consulte o runbook
-              ansible/docs/k3s-upgrade.md e o registro da intervenção.
-          when: not (k3s_upgrade_binary_replaced | default(false) | bool)
+        - name: Verificar existência do binário k3s
+          ansible.builtin.stat:
+            path: "{{ k3s_binary_path }}"
+            checksum_algorithm: sha256
+            get_checksum: true
+          register: k3s_upgrade_binary
 
-        - name: Restaurar binário anterior quando autorizado
-          ansible.builtin.copy:
-            src: "/usr/local/bin/k3s.pre-upgrade-{{ k3s_upgrade_timestamp }}"
-            dest: /usr/local/bin/k3s
-            remote_src: true
-            owner: root
-            group: root
-            mode: "0755"
-          when:
-            - k3s_upgrade_binary_replaced | default(false) | bool
-            - k3s_upgrade_binary_rollback | bool
+        - name: Verificar existência do serviço k3s
+          ansible.builtin.stat:
+            path: "{{ k3s_upgrade_service_path }}"
+          register: k3s_upgrade_service_file
 
-        - name: Reiniciar serviço k3s com binário restaurado
-          ansible.builtin.systemd_service:
-            name: k3s
-            state: restarted
-            daemon_reload: true
-          when:
-            - k3s_upgrade_binary_replaced | default(false) | bool
-            - k3s_upgrade_binary_rollback | bool
+        - name: Exigir instalação existente
+          ansible.builtin.assert:
+            that:
+              - k3s_upgrade_binary.stat.exists
+              - k3s_upgrade_service_file.stat.exists
+            fail_msg: >-
+              Este playbook atualiza uma instalação existente. Não é um fluxo
+              de instalação inicial.
 
-        - name: Aguardar API Kubernetes local após restauração
-          ansible.builtin.wait_for:
-            host: 127.0.0.1
-            port: 6443
-            state: started
-            timeout: 180
-            delay: 2
-          when:
-            - k3s_upgrade_binary_replaced | default(false) | bool
-            - k3s_upgrade_binary_rollback | bool
+        - name: Consultar versão atualmente instalada
+          ansible.builtin.command:
+            cmd: "{{ k3s_binary_path }} --version"
+          register: k3s_upgrade_current_version_output
+          changed_when: false
 
-        - name: Falha no upgrade com binário restaurado
-          ansible.builtin.fail:
-            msg: >-
-              Upgrade falhou. O binário anterior foi restaurado e o serviço
-              reiniciado porque k3s_upgrade_binary_rollback=true. Valide o
-              cluster e o datastore; se a versão nova já tiver migrado o
-              datastore, a restauração do binário pode não ser suficiente.
-              Siga ansible/docs/k3s-upgrade.md e
+        - name: Extrair versão atualmente instalada
+          ansible.builtin.set_fact:
+            k3s_upgrade_current_version: >-
+              {{ k3s_upgrade_current_version_output.stdout
+                | regex_search('v[0-9]+\.[0-9]+\.[0-9]+\+k3s[0-9]+') }}
+
+        - name: Validar formato da versão instalada
+          ansible.builtin.assert:
+            that:
+              - k3s_upgrade_current_version is string
+              - k3s_upgrade_current_version is match('^v[0-9]+\.[0-9]+\.[0-9]+\+k3s[0-9]+$')
+            fail_msg: "Não foi possível identificar a versão instalada do k3s."
+
+        - name: Separar componentes das versões
+          ansible.builtin.set_fact:
+            k3s_upgrade_current_parts: >-
+              {{ k3s_upgrade_current_version
+                | regex_findall('^v([0-9]+)\.([0-9]+)\.([0-9]+)\+k3s([0-9]+)$')
+                | first | map('int') | list }}
+            k3s_upgrade_target_parts: >-
+              {{ k3s_version
+                | regex_findall('^v([0-9]+)\.([0-9]+)\.([0-9]+)\+k3s([0-9]+)$')
+                | first | map('int') | list }}
+
+        - name: Validar direção e distância do upgrade
+          ansible.builtin.assert:
+            that:
+              - k3s_upgrade_target_parts[0] == k3s_upgrade_current_parts[0]
+              - k3s_upgrade_target_parts[1] >= k3s_upgrade_current_parts[1]
+              - k3s_upgrade_target_parts[1] <= k3s_upgrade_current_parts[1] + 1
+              - >-
+                k3s_upgrade_target_parts[1] > k3s_upgrade_current_parts[1]
+                or
+                (k3s_upgrade_target_parts[1] == k3s_upgrade_current_parts[1]
+                  and
+                (k3s_upgrade_target_parts[2] > k3s_upgrade_current_parts[2]
+                  or
+                  (k3s_upgrade_target_parts[2] == k3s_upgrade_current_parts[2]
+                  and k3s_upgrade_target_parts[3] >= k3s_upgrade_current_parts[3])))
+              - k3s_version != k3s_upgrade_current_version
+            fail_msg: >-
+              Destino inválido: não são permitidos downgrade, mudança de major,
+              salto superior a uma minor version ou repetição da versão atual.
+              Faça upgrades sequenciais, uma minor version por vez.
+            success_msg: >-
+              Upgrade permitido de {{ k3s_upgrade_current_version }} para
+              {{ k3s_version }} segundo as regras locais de versionamento.
+
+        - name: Validar compatibilidade do rollback de binário
+          ansible.builtin.assert:
+            that:
+              - >-
+                not (k3s_upgrade_binary_rollback | bool)
+                or
+                k3s_upgrade_target_parts[1] == k3s_upgrade_current_parts[1]
+            fail_msg: >-
+              k3s_upgrade_binary_rollback=true não é permitido quando o
+              upgrade muda a minor version
+              ({{ k3s_upgrade_current_version }} para {{ k3s_version }}).
+              Depois que a versão nova inicia, o datastore pode ter sido
+              migrado e restaurar apenas o binário pode deixá-lo
+              incompatível. Mantenha a opção desativada e, em caso de falha,
+              siga a restauração do snapshot anterior em
+              ansible/docs/k3s-upgrade.md, ansible/docs/backup-recovery.md e
               ansible/docs/k3s-backup-restore.md.
-          when:
-            - k3s_upgrade_binary_replaced | default(false) | bool
-            - k3s_upgrade_binary_rollback | bool
 
-        - name: Falha no upgrade com binário preservado
-          ansible.builtin.fail:
-            msg: >-
-              Upgrade falhou após a substituição do binário. O binário anterior
-              está preservado em
-              /usr/local/bin/k3s.pre-upgrade-{{ k3s_upgrade_timestamp }}.
-              O rollback automático não foi autorizado
-              (k3s_upgrade_binary_rollback=false). Não reinicie em loop:
-              avalie se o datastore foi migrado e siga o runbook
-              ansible/docs/k3s-upgrade.md antes de restaurar binário ou dados.
-          when:
-            - k3s_upgrade_binary_replaced | default(false) | bool
-            - not (k3s_upgrade_binary_rollback | bool)
+        - name: Verificar serviço k3s ativo antes da manutenção
+          ansible.builtin.systemd_service:
+            name: "{{ k3s_upgrade_service_name }}"
+          register: k3s_upgrade_service_status
+          failed_when: >-
+            (k3s_upgrade_service_status.status.ActiveState | default('unknown'))
+            != 'active'
+
+        - name: Verificar saúde do cluster antes da manutenção
+          ansible.builtin.import_tasks: tasks/k3s-health-tasks.yml
+
+        - name: Preparar binário, substituir e validar
+          block:
+            - name: Baixar binário de destino com validação SHA-256
+              ansible.builtin.get_url:
+                url: "{{ k3s_upgrade_download_url }}"
+                dest: "{{ k3s_upgrade_staged_path }}"
+                checksum: "sha256:{{ k3s_sha256 }}"
+                owner: root
+                group: root
+                mode: "0755"
+
+            - name: Consultar versão do binário baixado
+              ansible.builtin.command:
+                cmd: "{{ k3s_upgrade_staged_path }} --version"
+              register: k3s_upgrade_staged_version
+              changed_when: false
+
+            - name: Confirmar versão do binário baixado
+              ansible.builtin.assert:
+                that:
+                  - k3s_version in k3s_upgrade_staged_version.stdout
+                fail_msg: "O binário baixado não corresponde à versão de destino."
+
+            - name: Preservar binário atualmente instalado
+              ansible.builtin.copy:
+                src: "{{ k3s_binary_path }}"
+                dest: "{{ k3s_upgrade_previous_binary_path }}"
+                remote_src: true
+                owner: root
+                group: root
+                mode: "0755"
+
+            - name: Calcular SHA-256 do binário preservado
+              ansible.builtin.stat:
+                path: "{{ k3s_upgrade_previous_binary_path }}"
+                checksum_algorithm: sha256
+                get_checksum: true
+              register: k3s_upgrade_previous_binary
+
+            - name: Confirmar integridade do binário preservado
+              ansible.builtin.assert:
+                that:
+                  - k3s_upgrade_previous_binary.stat.checksum == k3s_upgrade_binary.stat.checksum
+                fail_msg: "A cópia do binário anterior não passou na validação SHA-256."
+
+            - name: Substituir binário k3s pela versão validada
+              ansible.builtin.copy:
+                src: "{{ k3s_upgrade_staged_path }}"
+                dest: "{{ k3s_binary_path }}"
+                remote_src: true
+                owner: root
+                group: root
+                mode: "0755"
+
+            - name: Registrar substituição do binário
+              ansible.builtin.set_fact:
+                k3s_upgrade_binary_replaced: true
+
+            - name: Reiniciar serviço k3s
+              ansible.builtin.systemd_service:
+                name: "{{ k3s_upgrade_service_name }}"
+                state: restarted
+                daemon_reload: true
+
+            - name: Aguardar API Kubernetes local
+              ansible.builtin.wait_for:
+                host: "{{ k3s_upgrade_api_host }}"
+                port: "{{ k3s_upgrade_api_port | int }}"
+                state: started
+                timeout: 180
+                delay: 2
+
+            - name: Confirmar versão instalada após upgrade
+              ansible.builtin.command:
+                cmd: "{{ k3s_binary_path }} --version"
+              register: k3s_upgrade_final_version
+              changed_when: false
+
+            - name: Validar versão final
+              ansible.builtin.assert:
+                that:
+                  - k3s_version in k3s_upgrade_final_version.stdout
+                fail_msg: "A versão instalada após o reinício não corresponde ao destino."
+                success_msg: "k3s atualizado para {{ k3s_version }}."
+
+            - name: Validar saúde do cluster após upgrade
+              ansible.builtin.import_tasks: tasks/k3s-verify-tasks.yml
+
+            - name: Executar smoke test após upgrade
+              ansible.builtin.import_tasks: tasks/k3s-smoke-test-tasks.yml
+
+          rescue:
+            - name: Informar falha sem substituição do binário
+              ansible.builtin.debug:
+                msg: >-
+                  O upgrade falhou antes da substituição do binário. O k3s
+                  permanece na versão anterior; não há rollback de binário a
+                  executar. Verifique a causa antes de repetir.
+              when: not (k3s_upgrade_binary_replaced | default(false) | bool)
+
+            - name: Falhar sem tentar rollback de binário
+              ansible.builtin.fail:
+                msg: >-
+                  Upgrade interrompido antes da substituição do binário. Nenhuma
+                  alteração foi feita em {{ k3s_binary_path }}. Consulte o
+                  runbook ansible/docs/k3s-upgrade.md e o registro da
+                  intervenção.
+              when: not (k3s_upgrade_binary_replaced | default(false) | bool)
+
+            - name: Falha pós-substituição com mudança de minor
+              ansible.builtin.fail:
+                msg: >-
+                  Upgrade falhou após a substituição do binário. O binário
+                  anterior está preservado em
+                  {{ k3s_upgrade_previous_binary_path }}. Como a versão mudou
+                  de minor ({{ k3s_upgrade_current_version }} para
+                  {{ k3s_version }}), o rollback apenas do binário foi
+                  bloqueado para não reutilizar um datastore potencialmente
+                  migrado pela versão nova. Procedimento de recuperação:
+                  avalie o estado do datastore e restaure o snapshot anterior
+                  conforme ansible/docs/k3s-upgrade.md,
+                  ansible/docs/backup-recovery.md e
+                  ansible/docs/k3s-backup-restore.md. Não reinicie o serviço
+                  em loop nem restaure o binário isoladamente.
+              when:
+                - k3s_upgrade_binary_replaced | default(false) | bool
+                - k3s_upgrade_target_parts[1] != k3s_upgrade_current_parts[1]
+
+            - name: Restaurar binário anterior quando autorizado
+              ansible.builtin.copy:
+                src: "{{ k3s_upgrade_previous_binary_path }}"
+                dest: "{{ k3s_binary_path }}"
+                remote_src: true
+                owner: root
+                group: root
+                mode: "0755"
+              when:
+                - k3s_upgrade_binary_replaced | default(false) | bool
+                - k3s_upgrade_binary_rollback | bool
+                - k3s_upgrade_target_parts[1] == k3s_upgrade_current_parts[1]
+
+            - name: Reiniciar serviço k3s com binário restaurado
+              ansible.builtin.systemd_service:
+                name: "{{ k3s_upgrade_service_name }}"
+                state: restarted
+                daemon_reload: true
+              when:
+                - k3s_upgrade_binary_replaced | default(false) | bool
+                - k3s_upgrade_binary_rollback | bool
+                - k3s_upgrade_target_parts[1] == k3s_upgrade_current_parts[1]
+
+            - name: Aguardar API Kubernetes local após restauração
+              ansible.builtin.wait_for:
+                host: "{{ k3s_upgrade_api_host }}"
+                port: "{{ k3s_upgrade_api_port | int }}"
+                state: started
+                timeout: 180
+                delay: 2
+              register: k3s_upgrade_restored_api
+              failed_when: false
+              when:
+                - k3s_upgrade_binary_replaced | default(false) | bool
+                - k3s_upgrade_binary_rollback | bool
+                - k3s_upgrade_target_parts[1] == k3s_upgrade_current_parts[1]
+
+            - name: Falha no upgrade com binário restaurado
+              ansible.builtin.fail:
+                msg: >-
+                  Upgrade falhou. O binário anterior foi restaurado a partir de
+                  {{ k3s_upgrade_previous_binary_path }} e o serviço reiniciado
+                  porque k3s_upgrade_binary_rollback=true dentro da mesma minor
+                  version. Valide o cluster e o datastore; se a versão nova já
+                  tiver migrado o datastore de forma incompatível, siga o
+                  procedimento de restauração em ansible/docs/k3s-upgrade.md e
+                  ansible/docs/backup-recovery.md.
+              when:
+                - k3s_upgrade_binary_replaced | default(false) | bool
+                - k3s_upgrade_binary_rollback | bool
+                - k3s_upgrade_target_parts[1] == k3s_upgrade_current_parts[1]
+
+            - name: Falha no upgrade com binário preservado
+              ansible.builtin.fail:
+                msg: >-
+                  Upgrade falhou após a substituição do binário. O binário
+                  anterior está preservado em
+                  {{ k3s_upgrade_previous_binary_path }}. O rollback
+                  automático não foi autorizado
+                  (k3s_upgrade_binary_rollback=false). Procedimento de
+                  recuperação: consulte ansible/docs/k3s-upgrade.md (seção
+                  "Falha após a substituição do binário"), avalie se o
+                  datastore foi migrado e siga ansible/docs/backup-recovery.md
+                  e ansible/docs/k3s-backup-restore.md antes de restaurar
+                  binário ou dados. Não reinicie o serviço em loop.
+              when:
+                - k3s_upgrade_binary_replaced | default(false) | bool
+                - not (k3s_upgrade_binary_rollback | bool)
 
       always:
         - name: Remover binário temporário baixado
@@ -399,8 +460,10 @@
             path: "{{ k3s_upgrade_staged_path }}"
             state: absent
 
-- name: Validar saúde do cluster após upgrade
-  ansible.builtin.import_playbook: k3s-verify.yml
-
-- name: Executar smoke test após upgrade
-  ansible.builtin.import_playbook: k3s-smoke-test.yml
+        - name: Liberar trava exclusiva da alternância Compose/k3s
+          ansible.builtin.command:
+            argv:
+              - rmdir
+              - --
+              - "{{ k3s_upgrade_lock_directory }}"
+          changed_when: true

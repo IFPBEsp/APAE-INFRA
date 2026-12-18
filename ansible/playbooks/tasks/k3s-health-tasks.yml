@@ -1,0 +1,30 @@
+---
+- name: Aguardar nó Kubernetes ficar Ready
+  ansible.builtin.command: >-
+    {{ k3s_binary_path }} kubectl wait
+    --for=condition=Ready nodes --all
+    --timeout=120s
+  changed_when: false
+
+- name: Aguardar pods essenciais
+  ansible.builtin.command: >-
+    {{ k3s_binary_path }} kubectl rollout status
+    deployment/{{ item }} -n kube-system
+    --timeout=120s
+  loop:
+    - coredns
+    - local-path-provisioner
+    - metrics-server
+  changed_when: false
+
+- name: Verificar criptografia de Secrets
+  ansible.builtin.command: "{{ k3s_binary_path }} secrets-encrypt status"
+  register: encryption_result
+  changed_when: false
+
+- name: Confirmar criptografia habilitada
+  ansible.builtin.assert:
+    that:
+      - "'Encryption Status: Enabled' in encryption_result.stdout"
+    fail_msg: "A criptografia dos Secrets não está habilitada."
+    success_msg: "Criptografia dos Secrets habilitada."

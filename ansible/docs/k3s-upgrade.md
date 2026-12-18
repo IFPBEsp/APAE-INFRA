@@ -98,11 +98,15 @@ quando a trava da alternância está presente.
 | `k3s_upgrade_backup_validated` | Sim | `true` somente após verificar um backup recuperável. |
 | `k3s_upgrade_change_ref` | Sim | Issue, PR ou registro da intervenção. |
 | `k3s_upgrade_backup_ref` | Sim | Snapshot, execução de backup ou recibo verificável. |
-| `k3s_upgrade_binary_rollback` | Não | `false` por padrão. Use `true` apenas quando o rollback de binário for seguro. |
+| `k3s_upgrade_binary_rollback` | Não | `false` por padrão. Use `true` apenas dentro da mesma minor version e quando o rollback de binário for seguro. |
 
-As confirmações são atestos humanos. `k3s_upgrade_backup_validated=true` não
-executa teste, não consulta o Restic e não verifica arquivos. Não a defina sem
-evidência.
+`k3s_upgrade_binary_rollback=true` é recusado quando a versão de destino muda a
+minor version. Nesse cenário, uma falha após a substituição encaminha para a
+restauração do snapshot anterior do datastore, não para o rollback do binário.
+
+As confirmações são declarações feitas por pessoas. `k3s_upgrade_backup_validated=true`
+não executa teste, não consulta o Restic e não verifica arquivos. Não use esse
+valor sem evidência.
 
 ## Execução
 
@@ -124,19 +128,23 @@ intervenção no cluster.
 
 1. Exige as confirmações, as referências de mudança e de backup e valida a
    versão e o SHA-256 de destino.
-2. Verifica o modo de execução, a trava da alternância e a existência do
-   binário e do serviço.
-3. Identifica a versão instalada e bloqueia downgrade, mudança de major,
+2. Adquire a trava exclusiva `/run/lock/apae-runtime-mode` e a mantém até o fim
+   das verificações posteriores e do smoke test.
+3. Verifica o modo de execução, a existência do binário e do serviço e a saúde
+   inicial do cluster.
+4. Identifica a versão instalada e bloqueia downgrade, mudança de major,
    repetição da versão ou salto superior a uma minor version.
-4. Verifica nó `Ready`, deployments essenciais e criptografia de Secrets antes
-   da manutenção.
-5. Baixa o binário em caminho temporário e valida seu SHA-256.
-6. Confirma a versão declarada pelo binário baixado.
-7. Preserva o binário anterior em
+5. Recusa `k3s_upgrade_binary_rollback=true` quando a versão de destino muda a
+   minor version.
+6. Baixa o binário em caminho temporário e valida seu SHA-256.
+7. Confirma a versão declarada pelo binário baixado.
+8. Preserva o binário anterior em
    `/usr/local/bin/k3s.pre-upgrade-<timestamp>` e valida a cópia.
-8. Substitui o binário, reinicia o serviço e aguarda a API local.
-9. Confirma a versão instalada e executa `k3s-verify.yml` e
-   `k3s-smoke-test.yml`.
+9. Substitui o binário, reinicia o serviço, aguarda a API local e confirma a
+   versão instalada.
+10. Valida nó `Ready`, deployments essenciais, criptografia de Secrets e smoke
+    test ainda sob a trava e dentro do bloco protegido.
+11. Libera a trava no `always`, mesmo em falha.
 
 O smoke test cria recursos temporários no namespace de teste e os remove ao
 final. Ele não substitui as verificações de SSH, rede externa, ArgoCD, TLS e
@@ -171,6 +179,11 @@ O binário anterior permanece em
 restaura automaticamente** o binário e falha com a indicação do caminho
 preservado.
 
+Falhas no reinício, na abertura da API, na versão final, no nó `Ready`, nos
+deployments essenciais, na criptografia de Secrets ou no smoke test são tratadas
+como falha pós-substituição e passam pelo `rescue`. A mensagem final informa o
+caminho do binário preservado e o procedimento de recuperação.
+
 Antes de decidir, avalie:
 
 - o k3s chegou a iniciar com a versão nova?
@@ -183,15 +196,29 @@ Siga o procedimento de
 [backup e restauração do k3s](../../ansible/docs/k3s-backup-restore.md) e a
 [estratégia de recuperação](../../docs/backup/03-operacao-e-recuperacao.md).
 
+### Mudança de minor version
+
+Quando a versão de destino muda a minor version, o playbook bloqueia o rollback
+apenas do binário. A versão nova pode migrar o datastore já na primeira
+inicialização; restaurar o binário anterior sozinho pode deixá-lo incompatível.
+
+Nesse cenário, o `rescue` não restaura o binário. Ele preserva a cópia em
+`/usr/local/bin/k3s.pre-upgrade-<timestamp>` e orienta a restaurar o snapshot
+anterior do datastore conforme
+[backup e restauração do k3s](../../ansible/docs/k3s-backup-restore.md) e
+[backup e recuperação](backup-recovery.md).
+
 ### Rollback de binário autorizado
 
-Use `k3s_upgrade_binary_rollback=true` somente quando o rollback de binário for
-seguro, por exemplo quando a falha ocorreu antes de a versão nova iniciar ou
-migrar o datastore, ou quando a compatibilidade do datastore foi confirmada.
+Use `k3s_upgrade_binary_rollback=true` somente dentro da mesma minor version e
+quando o rollback de binário for seguro, por exemplo quando a falha ocorreu
+antes de a versão nova iniciar ou migrar o datastore, ou quando a
+compatibilidade do datastore foi confirmada.
 
 Com essa opção, o `rescue` restaura o binário anterior, reinicia o serviço,
 aguarda a API local e falha informando que o binário foi restaurado. Ele **não**
-restaura dados.
+restaura dados. Em mudança de minor version, a opção é recusada antes do
+download e o cenário segue para a restauração do snapshot anterior.
 
 ### Restauração de dados
 
@@ -223,7 +250,9 @@ credenciais, tokens, kubeconfigs ou conteúdo de Secrets.
 
 - O playbook não valida a existência ou a recuperabilidade de backups.
 - Não executa restauração do datastore nem dos dados das aplicações.
-- Não executa rollback automático de binário; o rollback é opt-in.
+- Não executa rollback automático de binário; o rollback é opt-in e restrito à
+  mesma minor version. Mudanças de minor version exigem restauração do snapshot
+  anterior em caso de falha pós-substituição.
 - Não atualiza o ArgoCD: isso continua sob o mecanismo da
   [issue #91](../../ansible/docs/argocd-bootstrap-recovery.md).
 - Gateway API, NGINX Gateway Fabric e cert-manager continuam sendo atualizados

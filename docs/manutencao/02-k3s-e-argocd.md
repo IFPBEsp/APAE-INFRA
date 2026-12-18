@@ -77,7 +77,8 @@ elas.
 - [ ] Backup recuperável e evidência de restauração.
 - [ ] Janela aprovada e comunicada.
 - [ ] Acesso SSH e console do provedor testados.
-- [ ] Modo cluster ativo e ausência da trava `/run/lock/apae-runtime-mode`.
+- [ ] Modo cluster ativo e nenhuma alternância ou renovação TLS em andamento
+      (o playbook adquire a trava `/run/lock/apae-runtime-mode`).
 - [ ] ArgoCD com Applications `Synced` e `Healthy`.
 - [ ] Nenhuma sincronização, deploy ou intervenção em andamento.
 - [ ] Registro da intervenção iniciado.
@@ -90,8 +91,12 @@ Seguir o
 - versão e SHA-256 definidos no `group_vars`, alterados por PR;
 - confirmação da janela e do backup;
 - referência da mudança e do backup;
-- modo cluster ativo e ausência de trava;
-- verificações antes e depois da substituição do binário.
+- modo cluster ativo; o playbook adquire a trava exclusiva compartilhada antes
+  de ler o modo e a libera ao final;
+- verificações antes e depois da substituição do binário, incluindo nó `Ready`,
+  componentes essenciais, criptografia de Secrets e smoke test sob a trava;
+- bloqueio de rollback apenas do binário em mudança de minor version, com
+  encaminhamento para restauração do snapshot anterior.
 
 Não usar `-e` para divergir da versão versionada. Não adicionar o playbook à
 allowlist do `ansible-apply` sem revisar o desenho da janela e o tratamento de
@@ -162,8 +167,9 @@ critérios de sucesso.
 
 - Falha antes da substituição do binário do k3s: interromper, corrigir o
   pré-requisito e repetir.
-- Falha após a substituição: seguir o runbook do k3s e avaliar se o datastore
-  foi migrado antes de restaurar o binário.
+- Falha após a substituição: o `rescue` informa o binário preservado e o
+  procedimento de recuperação. Avaliar se o datastore foi migrado; em mudança
+  de minor version, restaurar o snapshot anterior em vez de apenas o binário.
 - Falha na atualização do ArgoCD: seguir a seção de recuperação do guia da
   #91.
 - Falha de configuração: reverter o commit e reconciliar pelo ArgoCD ou
