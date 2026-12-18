@@ -51,11 +51,43 @@ equivalentes com prefixo `DESTINATION_`. As variáveis `SOURCE_REGION` e
 diretório protegido e, para arquivamento, `--archive-bucket` para incluir o
 nome do bucket original no prefixo das chaves.
 
-O utilitário interrompe se encontrar uploads multipart em aberto,
-versionamento, Object Lock, divergências ou chaves extras. Não sobrescreve
-um objeto existente. Os horários originais e os atribuídos pelo destino
+O modo padrão exige igualdade entre os conjuntos e `--apply` somente
+copia chaves ausentes. Os horários originais e os atribuídos pelo destino
 ficam no manifesto restrito. Políticas IAM e identidade dos buckets são
 definidas pelo provisionamento e pelo mapa de migração do operador.
+
+### Repetir a cópia com reconciliação
+
+Use credenciais somente leitura na origem. Congele as escritas nas duas
+instâncias e drene os uploads multipart antes de gerar o plano. Reserve
+um bucket privado de quarentena já existente no destino, separado dos
+buckets migrados e inacessível às aplicações. A credencial do migrador
+precisa ler e gravar na quarentena e alterar os objetos nos buckets de
+destino. Os buckets envolvidos devem estar sem versionamento e Object Lock.
+
+```bash
+python3 scripts/minio/migrate.py --plan --quarantine-bucket "$QUARENTENA" \
+  --manifest "$DIRETORIO_RESTRITO/plano.json"
+```
+
+Revise as chaves ausentes (`missing`), diferentes (`different`) e extras
+(`extra`). O plano inclui SHA-256, tamanho, metadados e tags e registra
+a chave de quarentena das cópias anteriores. Para o legado do Geral,
+passe o mesmo `--archive-bucket apae-geral` nas duas etapas. Revise todos
+os extras no bucket compartilhado antes de autorizar a execução.
+
+```bash
+python3 scripts/minio/migrate.py --reconcile "$DIRETORIO_RESTRITO/plano.json" \
+  --quarantine-bucket "$QUARENTENA" --manifest "$DIRETORIO_RESTRITO/resultado.json"
+```
+
+A aplicação recalcula o plano antes de escrever. Para extras e divergentes,
+copia e verifica o objeto anterior na quarentena antes de remover ou
+substituir a chave no destino. Ao final, verifica o conjunto inteiro e
+grava o manifesto de integridade. Use o plano para localizar na quarentena
+a versão anterior e conserve as cópias até o aceite. Se a execução for
+interrompida, mantenha o congelamento, preserve o plano anterior e gere e
+revise um novo plano para as operações restantes.
 
 ## Janela da #169
 
@@ -74,8 +106,8 @@ definidas pelo provisionamento e pelo mapa de migração do operador.
    conclusão da restauração, cópia final e reconciliação.
 4. Transferir o conjunto congelado de objetos e restaurar o PostgreSQL
    coordenadamente. Para repetir a cópia, reconciliar o conjunto completo no
-   destino com o manifesto congelado. Tratar extras explicitamente com
-   quarentena ou remoção aprovada no destino, preservando a origem.
+   destino pelo [plano de reconciliação](#repetir-a-cópia-com-reconciliação).
+   Conservar o plano e o manifesto final junto às evidências do corte.
 5. Conferir integridade e referências antes de promover tráfego. Configurar
    credenciais individuais/URLs. Validar fluxos reais por produto, com
    registro de objetos sintéticos de teste. Liberar escritas e observar

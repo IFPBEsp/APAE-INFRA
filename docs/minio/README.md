@@ -95,7 +95,7 @@ assim. Repetir com os nomes, chaves e namespaces de cada consumidor.
 kubectl -n apae-storage create secret generic minio-admin \
   --from-env-file="$ARQUIVO_CREDENCIAIS_MINIO" --dry-run=client -o yaml |
   kubeseal --cert "$CERTIFICADO_SEALED_SECRETS" --scope strict -o yaml \
-    > kubernetes/minio/production/admin-sealedsecret.yaml
+    > kubernetes/minio/production/minio-admin-sealedsecret.yaml
 ```
 
 Referenciar cada SealedSecret de infraestrutura em
@@ -110,13 +110,14 @@ metadados de Secrets durante a verificação.
 ## Endpoints e operação
 
 O endpoint interno é `http://minio.apae-storage.svc.cluster.local:9000`.
-A NetworkPolicy permite S3 aos backends identificados de produção e ao
-Job local. A Console escuta no loopback do pod, sem Service público; acesso
+A NetworkPolicy permite TCP/9000 aos backends identificados de produção,
+ao Job local e aos pods do data plane de `apae-gateway` no namespace
+`nginx-gateway`. A Console escuta no loopback do pod, sem Service público; acesso
 administrativo autenticado via port-forward ao pod, pela sessão SSH.
 
-Antes de ativar um produto que devolve URLs pré-assinadas, a #114 deve
-entregar hostname HTTPS acessível aos clientes e autorização de rede do
-Gateway para S3. Preservar Host, path e query assinados, evitar reescritas e
+Antes de ativar um produto que devolve URLs pré-assinadas, o corte #169 deve
+configurar o hostname HTTPS, o listener e a HTTPRoute de S3 com os métodos
+GET e HEAD. Preservar Host, path e query assinados, evitar reescritas e
 não registrar a query assinada em logs. Validar acesso externo, expiração e
 negação anônima. Endereços internos continuam próprios para o SDK dentro do
 cluster; o endpoint de assinatura externo precisa ser configurado

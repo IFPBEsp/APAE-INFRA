@@ -388,6 +388,45 @@ class GatewayProjectBoundaryTest(unittest.TestCase):
                     self.assertEqual(template['metadata']['annotations'][f'gitops.apae.org.br/{annotation}'],
                                      prefix + config['data'][key])
 
+    def test_minio_allows_only_the_gateway_data_plane_on_the_s3_port(self):
+        policies = [item for item in render('kubernetes/minio/production')
+                    if item['kind'] == 'NetworkPolicy']
+        policy, = policies
+        self.assertEqual(policy['metadata']['namespace'], 'apae-storage')
+        self.assertEqual(policy['spec']['podSelector'], {'matchLabels': {'app': 'minio'}})
+        ingress, = policy['spec']['ingress']
+        self.assertEqual(ingress['ports'], [{'port': 9000, 'protocol': 'TCP'}])
+        gateway, = [
+            peer for peer in ingress['from']
+            if peer.get('namespaceSelector', {}).get('matchLabels', {}).get(
+                'kubernetes.io/metadata.name') == 'nginx-gateway'
+        ]
+        self.assertEqual(gateway['podSelector']['matchLabels'], {
+            'app.kubernetes.io/instance': 'ngf',
+            'app.kubernetes.io/managed-by': 'ngf-nginx',
+            'app.kubernetes.io/name': 'apae-gateway-nginx',
+            'gateway.networking.k8s.io/gateway-name': 'apae-gateway',
+        })
+        self.assertEqual(len(ingress['from']), 3)
+
+    def test_minio_root_is_limited_to_volume_initialization(self):
+        pod = load('kubernetes/minio/production/deployment.yaml')['spec']['template']['spec']
+        self.assertEqual(pod['securityContext']['runAsUser'], 1000)
+        self.assertTrue(pod['securityContext']['runAsNonRoot'])
+        for container in pod['containers']:
+            security = container['securityContext']
+            self.assertTrue(security.get('runAsNonRoot', True))
+            self.assertNotEqual(security.get('runAsUser', 1000), 0)
+        [init] = pod['initContainers']
+        self.assertEqual(init['name'], 'data-permissions')
+        self.assertEqual(init['volumeMounts'], [{'name': 'data', 'mountPath': '/data'}])
+        security = init['securityContext']
+        self.assertEqual(security['runAsUser'], 0)
+        self.assertFalse(security['allowPrivilegeEscalation'])
+        self.assertFalse(security.get('privileged', False))
+        self.assertTrue(security['readOnlyRootFilesystem'])
+        self.assertEqual(security['capabilities'], {'drop': ['ALL'], 'add': ['CHOWN', 'FOWNER']})
+
 
 if __name__ == '__main__':
     unittest.main()
