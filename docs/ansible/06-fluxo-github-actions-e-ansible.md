@@ -147,6 +147,8 @@ Como o k3s é single-node, atualizações que reiniciem componentes críticos po
 
 Se a automação estiver indisponível, permitir acesso SSH *break-glass* por operador autorizado. Registrar a intervenção, representar a mudança permanente em PR e executar Ansible para restabelecer o estado versionado. Rotacionar credenciais quando necessário.
 
+A distinção operacional entre falha parcial, reversão de configuração e restauração de dados está em [falhas e contingência](../manutencao/04-falhas-e-contingencia.md).
+
 ## Fluxo Kubernetes/ArgoCD
 
 O Ansible prepara a VPS, instala e configura o k3s single-node e executa o bootstrap inicial do ArgoCD. Também mantém o `AppProject` e a Application raiz enquanto os manifestos correspondentes (`project.yaml` e `app-of-apps.yaml`) permanecerem excluídos da reconciliação do ArgoCD.

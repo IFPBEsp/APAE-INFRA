@@ -1,0 +1,15 @@
+---
+- name: Verificar versão instalada do k3s
+  ansible.builtin.command: "{{ k3s_binary_path }} --version"
+  register: version_result
+  changed_when: false
+
+- name: Confirmar versão fixada
+  ansible.builtin.assert:
+    that:
+      - k3s_version in version_result.stdout
+    fail_msg: "A versão instalada do k3s não corresponde à versão fixada."
+    success_msg: "Versão do k3s validada: {{ k3s_version }}"
+
+- name: Validar saúde do cluster k3s
+  ansible.builtin.import_tasks: k3s-health-tasks.yml

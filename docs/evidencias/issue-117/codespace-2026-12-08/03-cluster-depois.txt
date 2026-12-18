@@ -1,0 +1,10 @@
+NAME           STATUS   ROLES           AGE   VERSION
+6b805ab13238   Ready    control-plane   10m   v1.36.5+k3s1
+Encryption Status: Enabled
+Current Rotation Stage: start
+Server Encryption Hashes: All hashes match
+
+Active  Key Type  Name
+------  --------  ----
+ *      AES-CBC   aescbckey
+

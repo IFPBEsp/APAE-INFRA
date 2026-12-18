@@ -64,7 +64,7 @@ Os inputs do `workflow_dispatch` são do tipo `choice`, e o `apply-plan.sh` recu
 - **Inventários:** apenas `production` → Environment `production`, host `apae-prod`.
 - **Fora da allowlist de propósito:**
   - `activate-compose.yml` e `activate-cluster.yml`: a alternância é manual pelo administrador, conforme a #140;
-  - `k3s.yml`: a role inicia e habilita o serviço do k3s sem consultar o modo ativo nem a trava da alternância (`/run/lock/apae-runtime-mode`). Com o modo Compose ativo, subiria o cluster e competiria pela memória das aplicações. A instalação e a atualização do k3s continuam manuais, com o modo cluster ativo e fora deste workflow;
+  - `k3s.yml`: a role inicia e habilita o serviço do k3s sem consultar o modo ativo nem a trava da alternância (`/run/lock/apae-runtime-mode`). Com o modo Compose ativo, subiria o cluster e competiria pela memória das aplicações. A instalação e a atualização do k3s continuam manuais, com o modo cluster ativo e fora deste workflow. O upgrade controlado está em [`k3s-upgrade.md`](../../ansible/docs/k3s-upgrade.md);
   - `k3s-smoke-test.yml`: cria recursos temporários no cluster.
 - O `push` usa só a base do host, que independe do modo de execução. O perfil `argocd` também depende do cluster ativo: só o dispare com o modo cluster em uso.
 

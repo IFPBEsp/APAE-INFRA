@@ -1,0 +1,141 @@
+[WARNING]: Ansible is being run in a world writable directory (/workspaces/APAE-INFRA/ansible), ignoring it as an ansible.cfg source. For more information see https://docs.ansible.com/ansible/devel/reference_appendices/config.html#cfg-in-world-writable-dir
+
+PLAY [Executar upgrade controlado do k3s] **************************************
+
+TASK [Gerar timestamp do upgrade] **********************************************
+ok: [k3s-test]
+
+TASK [Definir caminho do binário temporário] ***********************************
+ok: [k3s-test]
+
+TASK [Exigir confirmação explícita do operador] ********************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "Confirmações operacionais fornecidas."
+}
+
+TASK [Validar variáveis da versão de destino] **********************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Registrar referências da intervenção] ************************************
+ok: [k3s-test] => {
+    "msg": [
+        "Referência da mudança: #117-codespace",
+        "Referência do backup: codespace-ensaio-sem-backup-real",
+        "Versão de destino: v1.36.5+k3s1"
+    ]
+}
+
+TASK [Verificar estado do modo de execução] ************************************
+ok: [k3s-test]
+
+TASK [Ler modo de execução registrado] *****************************************
+ok: [k3s-test]
+
+TASK [Exigir modo cluster quando o estado estiver registrado] ******************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Avisar quando o estado do modo não estiver registrado] *******************
+skipping: [k3s-test]
+
+TASK [Verificar trava da alternância Compose/k3s] ******************************
+ok: [k3s-test]
+
+TASK [Exigir ausência de alternância em andamento] *****************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Verificar existência do binário k3s] *************************************
+ok: [k3s-test]
+
+TASK [Verificar existência do serviço k3s] *************************************
+ok: [k3s-test]
+
+TASK [Exigir instalação existente] *********************************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Consultar versão atualmente instalada] ***********************************
+ok: [k3s-test]
+
+TASK [Extrair versão atualmente instalada] *************************************
+ok: [k3s-test]
+
+TASK [Validar formato da versão instalada] *************************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Separar componentes das versões] *****************************************
+ok: [k3s-test]
+
+TASK [Validar direção e distância do upgrade] **********************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "Upgrade permitido de v1.35.11+k3s1 para v1.36.5+k3s1 segundo as regras locais de versionamento."
+}
+
+TASK [Verificar serviço k3s ativo antes da manutenção] *************************
+ok: [k3s-test]
+
+TASK [Verificar nó Ready antes da manutenção] **********************************
+ok: [k3s-test]
+
+TASK [Verificar deployments essenciais antes da manutenção] ********************
+ok: [k3s-test] => (item=coredns)
+ok: [k3s-test] => (item=local-path-provisioner)
+ok: [k3s-test] => (item=metrics-server)
+
+TASK [Verificar criptografia de Secrets antes da manutenção] *******************
+ok: [k3s-test]
+
+TASK [Exigir criptografia de Secrets habilitada] *******************************
+ok: [k3s-test] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [Baixar binário de destino com validação SHA-256] *************************
+[ERROR]: Task failed: Module failed: The checksum for /root/.ansible/tmp/ansible-tmp-1796756734.1594574-15030-140556273033577/tmp60kvv8on did not match bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; it was d73847bcd3c5fccef0115b372e2f9a91f3032dc84bbf71518a4617565294d313.
+Origin: /workspaces/APAE-INFRA/ansible/playbooks/k3s-upgrade.yml:236:11
+
+234     - name: Preparar binário e preservar versão anterior
+235       block:
+236         - name: Baixar binário de destino com validação SHA-256
+              ^ column 11
+
+fatal: [k3s-test]: FAILED! => {"changed": false, "checksum_dest": null, "checksum_src": "fb66540ea9142a0b6fadc3ca68086c049a0cb92b", "dest": "/usr/local/bin/k3s.upgrade-20261208T190524Z", "elapsed": 0, "msg": "The checksum for /root/.ansible/tmp/ansible-tmp-1796756734.1594574-15030-140556273033577/tmp60kvv8on did not match bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; it was d73847bcd3c5fccef0115b372e2f9a91f3032dc84bbf71518a4617565294d313.", "src": "/root/.ansible/tmp/ansible-tmp-1796756734.1594574-15030-140556273033577/tmp60kvv8on", "url": "https://github.com/k3s-io/k3s/releases/download/v1.36.5%2Bk3s1/k3s"}
+
+TASK [Informar falha sem substituição do binário] ******************************
+ok: [k3s-test] => {
+    "msg": "O upgrade falhou antes da substituição do binário. O k3s permanece na versão anterior; não há rollback de binário a executar. Verifique a causa antes de repetir."
+}
+
+TASK [Falhar sem tentar rollback de binário] ***********************************
+[ERROR]: Task failed: Action failed: Upgrade interrompido antes da substituição do binário. Nenhuma alteração foi feita em /usr/local/bin/k3s. Consulte o runbook ansible/docs/k3s-upgrade.md e o registro da intervenção.
+Origin: /workspaces/APAE-INFRA/ansible/playbooks/k3s-upgrade.yml:329:11
+
+327           when: not (k3s_upgrade_binary_replaced | default(false) | bool)
+328
+329         - name: Falhar sem tentar rollback de binário
+              ^ column 11
+
+fatal: [k3s-test]: FAILED! => {"changed": false, "msg": "Upgrade interrompido antes da substituição do binário. Nenhuma alteração foi feita em /usr/local/bin/k3s. Consulte o runbook ansible/docs/k3s-upgrade.md e o registro da intervenção."}
+
+TASK [Remover binário temporário baixado] **************************************
+ok: [k3s-test]
+
+PLAY RECAP *********************************************************************
+k3s-test                   : ok=25   changed=0    unreachable=0    failed=1    skipped=1    rescued=1    ignored=0   
+

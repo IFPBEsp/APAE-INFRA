@@ -1,0 +1,4 @@
+    "msg": "Upgrade permitido de v1.35.11+k3s1 para v1.36.5+k3s1 segundo as regras locais de versionamento."
+    "msg": "k3s atualizado para v1.36.5+k3s1."
+PLAY RECAP *********************************************************************
+k3s-test                   : ok=50   changed=9    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
